@@ -60,6 +60,8 @@ function createImage(imageUrl, alt, imageFit = null) {
                 url && urls.indexOf(url) === index
             );
 
+            console.log("storedImageUrl" + storedImageUrl);
+            console.log("defaultImageUrl" + defaultImageUrl);
             fallbackIndex = 0;
             image.src = fallbackUrls[0];
         })
@@ -125,7 +127,6 @@ function createSizeCard(size, category) {
 
     button.appendChild(content);
 
-    console.log("Size imageUrl: " + size.imageUrl)
     button.appendChild(
         createImage(
             size.imageUrl,

@@ -85,6 +85,7 @@ class SecurityConfiguration {
                         .requestMatchers(HttpMethod.GET, "/{slug}/login").permitAll()
                         .requestMatchers(HttpMethod.GET, "/{slug}", "/{slug}/", "/{slug}/checkout", "/{slug}/checkout/").permitAll()
                         .requestMatchers(HttpMethod.GET, "/{slug}/api/catalog").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/{slug}/api/images/getImageStorage").permitAll()
                         .requestMatchers("/{slug}/admin", "/{slug}/admin/").hasRole("ADMIN")
                         .requestMatchers("/{slug}/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated()
