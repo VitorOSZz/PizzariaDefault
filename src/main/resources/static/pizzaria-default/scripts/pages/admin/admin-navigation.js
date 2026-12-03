@@ -1,23 +1,17 @@
 document.addEventListener("DOMContentLoaded", () => {
-    const main = document.querySelector("main");
     const productsButton = document.getElementById("products-page-button");
     const settingsButton = document.getElementById("settings-page-button");
-    const productsPage = main.innerHTML;
 
-    function setActivePage(button) {
+    function showPage(page, activeButton) {
+        document.getElementById("products-page").hidden = page !== "products";
+        document.getElementById("settings-page").hidden = page !== "settings";
         document.querySelector("#aside-and-content aside button.active")?.classList.remove("active");
-        button.classList.add("active");
+        activeButton.classList.add("active");
     }
 
-    productsButton.addEventListener("click", () => {
-        main.innerHTML = productsPage;
-        main.querySelectorAll("[data-bound]").forEach(element => delete element.dataset.bound);
-        setActivePage(productsButton);
-        initializeProductPage();
-    });
-
+    productsButton.addEventListener("click", () => showPage("products", productsButton));
     settingsButton.addEventListener("click", () => {
-        renderSettingsPage();
-        setActivePage(settingsButton);
+        if (typeof renderSettingsPage === "function") renderSettingsPage();
+        showPage("settings", settingsButton);
     });
 });

@@ -37,4 +37,9 @@ public class TenantRegistry {
         return tenants.get(slug);
     }
 
+    public UUID findRestaurantId(String slug) {
+        Restaurant restaurant = restaurantRepository.getRestaurantBySlug(slug);
+        return restaurant == null ? null : restaurant.getId();
+    }
+
 }

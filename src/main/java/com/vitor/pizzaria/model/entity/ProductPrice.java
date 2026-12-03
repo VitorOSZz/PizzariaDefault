@@ -73,6 +73,10 @@ public class ProductPrice {
         return sizeId;
     }
 
+    public void setSizeId(UUID sizeId) {
+        this.sizeId = sizeId;
+    }
+
     public Boolean getActive() {
         return active;
     }

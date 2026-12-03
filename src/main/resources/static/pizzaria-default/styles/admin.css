@@ -191,8 +191,8 @@ main #main-header {
 main #add-product button {
     padding: 15px;
 
-    background-color: var(--admin-red-2);
-    color: var(--admin-red-light);
+    background-color: var(--admin-red);
+    color: #fff;
 
     border: none;
     border-radius: 7px;
@@ -201,7 +201,7 @@ main #add-product button {
 }
 
 main #add-product button:hover {
-    background-color: color-mix(in srgb, var(--admin-red-2) 95%, var(--black));
+    background-color: #8f2e2e;
 
     cursor: pointer;
 }
@@ -228,13 +228,13 @@ main h3 {
 
 /* Main Nav */
 
-main nav button,
+main #table-and-nav nav button,
 main thead th,
 main tbody p {
     color: var(--table-text-2);
 }
 
-main nav {
+main #table-and-nav nav {
     width: 100%;
     max-width: 650px;
 
@@ -244,7 +244,7 @@ main nav {
     border-bottom: 1px solid var(--admin-border);
 }
 
-main nav button {
+main #table-and-nav nav button {
     position: relative;
 
     padding: 12px 16px;
@@ -262,16 +262,16 @@ main nav button {
     transition: 0.2s;
 }
 
-main nav button:hover {
+main #table-and-nav nav button:hover {
     color: var(--admin-red);
 }
 
-main nav button.border-bottom-active {
+main #table-and-nav nav button.border-bottom-active {
     color: var(--admin-red);
     font-weight: 500;
 }
 
-main nav button.border-bottom-active::after {
+main #table-and-nav nav button.border-bottom-active::after {
     content: "";
 
     position: absolute;
@@ -481,23 +481,34 @@ main table {
     cursor: pointer;
 
     transition: 0.2s;
+    color: var(--admin-text-secondary);
 }
 
-.product-options img {
+.product-options button img {
     width: 17px;
     height: 17px;
+    display: block;
+    object-fit: contain;
+    pointer-events: none;
 }
 
-.product-options .edit:hover {
+.product-options button.edit:hover {
     background-color: #f0f0ee;
+    color: var(--admin-text);
 }
 
-.product-options .delete:hover {
+.product-options button.delete:hover {
     background-color: var(--admin-red-light);
+    color: var(--admin-red);
+}
+
+.product-options button:focus-visible {
+    outline: 2px solid var(--admin-red);
+    outline-offset: 2px;
 }
 
 @media screen and (max-width: 650px) {
-    main nav {
+    main #table-and-nav nav {
         width: 100%;
         overflow-x: scroll;
     }
@@ -735,4 +746,36 @@ main table {
     .settings-size-row input[type="text"] {
         grid-column: 1 / -1;
     }
+}
+
+.product-category-field {
+    display: grid;
+    gap: 7px;
+}
+
+.product-category-field label {
+    color: var(--admin-text);
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.product-category-field select {
+    width: 100%;
+    min-height: 42px;
+    padding: 9px 38px 9px 12px;
+    border: 1px solid var(--admin-border);
+    border-radius: 7px;
+    appearance: none;
+    background-color: var(--admin-surface);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none' stroke='%23737373' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+    color: var(--admin-text);
+    font: inherit;
+    cursor: pointer;
+}
+
+.product-category-field select:focus-visible {
+    outline: 2px solid var(--admin-red-light);
+    border-color: var(--admin-red);
 }

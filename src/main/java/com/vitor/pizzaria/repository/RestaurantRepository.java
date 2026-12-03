@@ -12,5 +12,7 @@ public interface RestaurantRepository extends JpaRepository<Restaurant, UUID> {
 
     Restaurant getRestaurantById(UUID tenant);
 
+    Restaurant getRestaurantBySlug(String slug);
+
     // Get a product by category and size
 }

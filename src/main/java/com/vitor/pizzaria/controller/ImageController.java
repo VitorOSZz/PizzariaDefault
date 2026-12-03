@@ -18,7 +18,6 @@ import java.net.URI;
 class ImageController {
 
     private static final String IMAGE_ENDPOINT_PREFIX = "/api/images/";
-
     private final String imageStorageBaseUrl;
     private final TenantContext tenantContext;
 
@@ -32,15 +31,19 @@ class ImageController {
     @GetMapping("/**")
     ResponseEntity<Void> getImage(HttpServletRequest request) {
 
-        String imagePath = request.getRequestURI()
-                .substring(IMAGE_ENDPOINT_PREFIX.length());
+        String requestUri = request.getRequestURI();
+        String tenantPrefix = "/" + tenantContext.getTenantSlug() + IMAGE_ENDPOINT_PREFIX;
+        if (!requestUri.startsWith(tenantPrefix)) {
+            return ResponseEntity.badRequest().build();
+        }
+        String imagePath = requestUri.substring(tenantPrefix.length());
 
         if (imagePath.isBlank() || imagePath.contains("..")) {
             return ResponseEntity.badRequest().build();
         }
 
         URI imageUri = UriComponentsBuilder
-                .fromUriString(imageStorageBaseUrl + "/" + imagePath)
+                .fromUriString(imageStorageBaseUrl + "/" + tenantContext.getTenantSlug() + "/" + imagePath)
                 .build(true)
                 .toUri();
 

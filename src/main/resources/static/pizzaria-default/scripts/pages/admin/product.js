@@ -1,425 +1,285 @@
-const PRODUCTS_KEY = "admin-products";
-const productSizes = {
-    pizza: ["Napoletana", "Media", "Grande", "Familia"],
-    drink: ["750ml", "2l"],
-    calzone: ["Calzone"]
-};
+import { createStoredImage, getSlug, getStoredImageUrl } from "../../core/utils.js";
 
-const initialProducts = [
-    {
-        id: "mock-pizza-calabresa",
-        type: "pizza",
-        name: "Pizza de Calabresa",
-        description: "Calabresa, queijo, cebola e oregano",
-        imageName: "",
-        imageFit: "COVER",
-        status: "active",
-        sizes: {
-            Napoletana: 2990,
-            Media: 3990,
-            Grande: 4990,
-            Familia: 5990
-        }
-    },
-    {
-        id: "mock-pizza-frango",
-        type: "pizza",
-        name: "Pizza de Frango com Catupiry",
-        description: "Frango desfiado, catupiry e oregano",
-        imageName: "",
-        imageFit: "COVER",
-        status: "active",
-        sizes: {
-            Napoletana: 3290,
-            Media: 4290,
-            Grande: 5290,
-            Familia: 6290
-        }
-    },
-    {
-        id: "mock-pizza-mussarela",
-        type: "pizza",
-        name: "Pizza de Mussarela",
-        description: "Mussarela, tomate e manjericao",
-        imageName: "",
-        imageFit: "COVER",
-        status: "active",
-        sizes: {
-            Napoletana: 2790,
-            Media: 3790,
-            Grande: 4790,
-            Familia: 5790
-        }
-    }
-];
+const tenantSlug = getSlug();
+const API = `/${tenantSlug}/api`;
+const ADMIN_CATALOG_ENDPOINT = `${API}/admin/catalog`;
+const form = document.querySelector("#product form");
+const dialog = document.getElementById("product");
+const nameInput = document.getElementById("name");
+const descriptionInput = document.getElementById("desc");
+const imageUrlInput = document.getElementById("image_url");
+const imageFileInput = document.getElementById("image_file");
+const previewImage = document.getElementById("preview-image");
+const previewLabel = document.querySelector("#image-preview span");
+const sizePrices = document.getElementById("size-prices");
+const saveButton = document.getElementById("save-product");
+const errorMessage = document.getElementById("product-form-error");
 
-let editingProductId = null;
-let activeFilter = "all";
+let catalog = [];
 let productPageInitialized = false;
-let productListLoadedFromBackend = false;
+let editingProductId = null;
 
-function getProducts() {
-    try {
-        return JSON.parse(localStorage.getItem(PRODUCTS_KEY)) || [];
-    } catch (error) {
-        return [];
-    }
+function escapeHtml(value) {
+    return String(value ?? "").replace(/[&<>\'"]/g, character => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#039;", '"': "&quot;"
+    })[character]);
 }
 
-function saveProducts(products) {
-    localStorage.setItem(PRODUCTS_KEY, JSON.stringify(products));
+function formatCatalogPrice(priceCents) {
+    return (Number(priceCents || 0) / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 }
 
-function isSameProductId(firstId, secondId) {
-    return String(firstId) === String(secondId);
-}
-
-function initializeProducts() {
-    if (localStorage.getItem(PRODUCTS_KEY) === null) saveProducts(initialProducts);
-}
-
-function imagePath(imageName) {
-    if (!imageName) return "";
-    if (imageName.startsWith("http") || imageName.startsWith("data:") || imageName.startsWith("/")) return imageName;
-    return `/api/images/cards/${imageName}`;
-}
-
-function getProductImageName(product) {
-    return product.imageName || product.image || "";
-}
-
-function priceToCents(price) {
-    return Math.round(Number(price || 0) * 100);
-}
-
-function convertName(name) {
-    name = name.toLowerCase();
-    switch (true) {
-        case name === "napoletana": return "Napoletana";
-        case name === "média" || name === "media": return "medium";
-        case name === "grande": return "big";
-        case name === "familia": return "giant";
-        default:
-            throw Error("this size doesn't exist: " + name)
-    }
-}
-
-function getSizesMap(sizes = {}) {
-    if (Array.isArray(sizes)) {
-        return sizes.reduce((mappedSizes, size) => {
-            mappedSizes[size.name] = priceToCents(size.price);
-            return mappedSizes;
-        }, {});
-    }
-
-    return sizes || {};
-}
-
-function getSizePriceInCents(sizes, sizeName) {
-    const price = getSizesMap(sizes)[sizeName];
-    return Number.isFinite(Number(price)) ? Number(price) : null;
-}
-
-function normalizeApiProduct(product, type, sizeName) {
-    return {
-        id: product.id,
-        sourceId: product.id,
-        type,
-        name: product.name,
-        description: product.description || "",
-        imageName: product.imageName || "",
-        imageFit: product.imageFit || "COVER",
-        status: "active",
-        sizes: {
-            [sizeName || product.size || "Unico"]: Number(product.price || 0)
+function getCatalogProducts() {
+    const products = new Map();
+    catalog.forEach(category => (category.sizes || []).forEach(size => (size.products || []).forEach(product => {
+        const key = String(product.id);
+        let item = products.get(key);
+        if (!item) {
+            item = { ...product, categoryName: product.categoryName || category.name, categoryId: product.categoryId || category.id, sizes: [] };
+            products.set(key, item);
         }
-    };
+        if (!item.sizes.some(existing => String(existing.id) === String(size.id))) {
+            item.sizes.push({ id: size.id, name: size.name, price: product.price });
+        }
+    })));
+    return [...products.values()];
 }
 
-async function fetchJson(url) {
-    const response = await fetch(url);
-    if (!response.ok) throw new Error(`Erro ao buscar ${url}`);
-    return response.json();
+function renderSizeNavigation() {
+    const nav = document.querySelector("#table-and-nav > nav");
+    const sizeEntries = new Map();
+    catalog.forEach(category => (category.sizes || []).forEach(size => {
+        const id = String(size.id);
+        if (!sizeEntries.has(id)) sizeEntries.set(id, { id, name: size.name, categories: new Set() });
+        sizeEntries.get(id).categories.add(category.name);
+    }));
+    const filters = [{ id: "all", name: "Todos" }, ...[...sizeEntries.values()].map(size => ({
+        id: size.id,
+        name: size.categories.size > 1 ? `${[...size.categories].join(", ")} ${size.name}` : `${[...size.categories][0] || ""} ${size.name}`.trim()
+    }))];
+    nav.replaceChildren(...filters.map((size, index) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = size.name;
+        button.classList.toggle("border-bottom-active", index === 0);
+        button.addEventListener("click", () => {
+            nav.querySelector(".border-bottom-active")?.classList.remove("border-bottom-active");
+            button.classList.add("border-bottom-active");
+            renderCatalogTable(size.id);
+        });
+        return button;
+    }));
+}
+
+function bindProductActions(tableBody) {
+    tableBody.addEventListener("click", async event => {
+        const button = event.target.closest("button[data-edit-id], button[data-delete-id]");
+        if (!button) return;
+        if (button.dataset.editId) {
+            const product = getCatalogProducts().find(item => String(item.id) === button.dataset.editId);
+            if (product) openProductDialog(product);
+            return;
+        }
+        const productName = button.getAttribute("aria-label")?.replace(/^Excluir\s+/, "") || "este produto";
+        if (!window.confirm(`Deseja excluir ${productName}?`)) return;
+        button.disabled = true;
+        try {
+            await request(`${API}/admin/products/${encodeURIComponent(button.dataset.deleteId)}`, { method: "DELETE" });
+            await loadProductsFromBackend();
+        } catch (error) {
+            window.alert(error.message || "Não foi possível excluir o produto.");
+            button.disabled = false;
+        }
+    });
+}
+
+function renderCatalogTable(sizeId = "all") {
+    const tableBody = document.getElementById("products-list");
+    const count = document.querySelector("#main-header h3");
+    const allProducts = getCatalogProducts();
+    const visibleProducts = sizeId === "all" ? allProducts : allProducts.filter(product => product.sizes.some(size => String(size.id) === sizeId));
+    count.textContent = `${allProducts.length} ${allProducts.length === 1 ? "produto cadastrado" : "produtos cadastrados"}`;
+    const rows = visibleProducts.map(product => {
+        const prices = product.sizes.filter(size => sizeId === "all" || String(size.id) === sizeId).map(size => Number(size.price)).filter(Number.isFinite);
+        const min = Math.min(...prices);
+        const max = Math.max(...prices);
+        const price = min === max ? formatCatalogPrice(min) : `${formatCatalogPrice(min)} – ${formatCatalogPrice(max)}`;
+        const image = createStoredImage(product.imageUrl, product.name, product.imageFit);
+        image.className = "catalog-product-image";
+        const row = document.createElement("tr");
+        row.innerHTML = `<td><div class="product-name"><div class="product-text"><h4>${escapeHtml(product.name)}</h4><p>${escapeHtml(product.description)}</p></div></div></td>
+            <td class="price">${price}</td><td><span class="status ${product.active ? "active" : "inactive"}">${product.active ? "Ativo" : "Inativo"}</span></td>
+            <td><div class="product-options"><button type="button" class="edit" data-edit-id="${escapeHtml(product.id)}" aria-label="Editar ${escapeHtml(product.name)}"><img src="/${tenantSlug}/api/images/icons/edit.svg" alt=""></button>
+            <button type="button" class="delete" data-delete-id="${escapeHtml(product.id)}" aria-label="Excluir ${escapeHtml(product.name)}"><img src="/${tenantSlug}/api/images/icons/delete.svg" alt=""></button></div></td>`;
+        row.querySelector(".product-name").prepend(image);
+        return row;
+    });
+    if (rows.length) tableBody.replaceChildren(...rows);
+    else tableBody.innerHTML = '<tr><td colspan="4">Nenhum produto encontrado.</td></tr>';
+}
+
+async function request(url, options = {}) {
+    const csrfToken = document.querySelector('meta[name="_csrf"]')?.content;
+    const csrfHeader = document.querySelector('meta[name="_csrf_header"]')?.content;
+    const response = await fetch(url, {
+        ...options,
+        headers: {
+            Accept: "application/json",
+            ...(options.body ? { "Content-Type": "application/json" } : {}),
+            ...(csrfToken && csrfHeader ? { [csrfHeader]: csrfToken } : {}),
+            ...options.headers
+        }
+    });
+    if (!response.ok) {
+        let message = `Falha na solicitação (${response.status}).`;
+        try { message = (await response.json()).detail || message; } catch { }
+        throw new Error(message);
+    }
+    return response.status === 204 ? null : response.json();
 }
 
 async function loadProductsFromBackend() {
-    const requests = [
-        { type: "pizza", size: "Napoletana", url: "/api/products/pizzas/napoletana" },
-        { type: "pizza", size: "Media", url: "/api/products/pizzas/medium" },
-        { type: "pizza", size: "Grande", url: "/api/products/pizzas/big" },
-        { type: "pizza", size: "Familia", url: "/api/products/pizzas/giant" },
-        { type: "drink", url: "/api/products/drinks/soda" },
-        { type: "drink", url: "/api/products/drinks/water" },
-        { type: "drink", url: "/api/products/drinks/beer" }
-    ];
-
-    const responses = await Promise.allSettled(requests.map(request => fetchJson(request.url)));
-    const productsByKey = new Map();
-
-    responses.forEach((response, index) => {
-        if (response.status !== "fulfilled") return;
-        const request = requests[index];
-        response.value.forEach(apiProduct => {
-            if (request.type === "pizza") {
-                const key = `pizza-${apiProduct.id}`;
-                const existingProduct = productsByKey.get(key) || normalizeApiProduct(apiProduct, request.type, request.size);
-                if (productsByKey.has(key)) {
-                    existingProduct.sizes[request.size] = Number(apiProduct.price || 0);
-                }
-                productsByKey.set(key, existingProduct);
-                return;
-            }
-
-            productsByKey.set(`${request.type}-${apiProduct.id}`, normalizeApiProduct(apiProduct, request.type, apiProduct.size));
-        });
-    });
-
-    const products = [...productsByKey.values()];
-    if (!products.length) return;
-
-    saveProducts(products);
-    productListLoadedFromBackend = true;
+    catalog = await request(ADMIN_CATALOG_ENDPOINT);
+    renderSizeNavigation();
+    renderCatalogTable();
 }
 
-function escapeHtml(value) {
-    return String(value || "").replace(/[&<>'"]/g, character => ({
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        "'": "&#039;",
-        '"': "&quot;"
-    }[character]));
+function renderSizePrices(categoryId, existingPrices = []) {
+    const selected = new Map(existingPrices.map(price => [String(price.sizeId), price.priceCents]));
+    const category = catalog.find(item => String(item.id) === String(categoryId));
+    const sizes = category?.sizes || [];
+    sizePrices.replaceChildren(...sizes.map(size => {
+        const row = document.createElement("div");
+        row.className = "size-price-row";
+        row.innerHTML = `<label class="size-checkbox"><input type="checkbox" data-size-id="${escapeHtml(size.id)}" ${selected.has(String(size.id)) ? "checked" : ""} aria-label="Disponibilizar ${escapeHtml(size.name)}"></label>
+            <div class="size-price-content"><label>${escapeHtml(size.name)}</label><div class="price-input"><span>R$</span><input type="number" min="0" step="0.01" data-price-id="${escapeHtml(size.id)}" value="${selected.has(String(size.id)) ? (Number(selected.get(String(size.id))) / 100).toFixed(2) : ""}" placeholder="0,00" aria-label="Preço ${escapeHtml(size.name)}"></div></div>`;
+        const checkbox = row.querySelector("input[type=checkbox]");
+        const price = row.querySelector("input[type=number]");
+        price.disabled = !checkbox.checked;
+        checkbox.addEventListener("change", () => { price.disabled = !checkbox.checked; });
+        return row;
+    }));
 }
 
-function formatPrice(price) {
-    const formattedPrice = Number(price || 0).toLocaleString("en-US", {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2
-    });
-    return `R$ ${formattedPrice}`;
-}
-
-function updateImagePreview(source = "") {
-    const preview = document.getElementById("preview-image");
-    const placeholder = document.querySelector("#image-preview span");
-    preview.src = source;
-    preview.hidden = !source;
-    placeholder.hidden = Boolean(source);
-}
-
-function renderProducts() {
-    const products = getProducts().filter(product => activeFilter === "all" || product.type === activeFilter);
-    const productList = document.getElementById("products-list");
-    const count = document.querySelector("main h3");
-    const allProducts = getProducts();
-
-    count.textContent = `${allProducts.length} ${allProducts.length === 1 ? "produto cadastrado" : "produtos cadastrados"}`;
-    productList.innerHTML = products.map(product => {
-        const prices = Object.values(getSizesMap(product.sizes)).map(price => Number(price) / 100).filter(Number.isFinite);
-        const lowestPrice = prices.length ? Math.min(...prices) : 0;
-        const highestPrice = prices.length ? Math.max(...prices) : 0;
-        const priceText = prices.length > 1 && lowestPrice !== highestPrice
-            ? `${formatPrice(lowestPrice)} - ${formatPrice(highestPrice)}`
-            : formatPrice(lowestPrice);
-        const image = imagePath(getProductImageName(product)) || "/api/images/icons/cart.webp";
-        const statusLabel = product.status === "active" ? "Ativo" : "Inativo";
-
-        return `<tr>
-            <td><div class="product-name">
-                <img src="${escapeHtml(image)}" alt="">
-                <div class="product-text"><h4>${escapeHtml(product.name)}</h4><p>${escapeHtml(product.description)}</p></div>
-            </div></td>
-            <td><span class="${escapeHtml(product.type)}">${product.type === "drink" ? "Bebida" : product.type === "calzone" ? "Calzone" : "Pizza"}</span></td>
-            <td class="price">${priceText}</td>
-            <td><button type="button" class="status ${product.status}" data-status-id="${product.id}" aria-label="Alterar status de ${escapeHtml(product.name)}">${statusLabel}</button></td>
-            <td><div class="product-options">
-                <button type="button" class="edit" data-edit-id="${product.id}" aria-label="Editar ${escapeHtml(product.name)}"><img src="/api/images/icons/edit.svg" alt=""></button>
-                <button type="button" class="delete" data-delete-id="${product.id}" aria-label="Excluir ${escapeHtml(product.name)}"><img src="/api/images/icons/delete.svg" alt=""></button>
-            </div></td>
-        </tr>`;
-    }).join("");
-}
-
-function renderSizeFields(type, selectedSizes = []) {
-    const container = document.getElementById("size-prices");
-    container.innerHTML = productSizes[type].map((size, index) => {
-        const savedPrice = getSizePriceInCents(selectedSizes, size);
-        const isSelected = savedPrice !== null;
-        const inputValue = isSelected ? (savedPrice / 100).toFixed(2) : "";
-        return `<div class="size-price-row">
-            <div class="size-checkbox">
-                <input type="checkbox" id="size-enabled-${index}" name="size-fenabled-${index}" value="${size}"${isSelected ? " checked" : ""}>
-            </div>
-            <div class="size-price-content">
-                <label for="size-${index}">${size}</label>
-                <div class="price-input"><span>R$</span><input type="number" id="size-${index}" name="size-${index}" min="0" step="0.01" placeholder="0.00" value="${escapeHtml(inputValue)}"${isSelected ? " required" : " disabled"}></div>
-            </div>
-        </div>`;
-    }).join("");
-    container.querySelectorAll("input[type='checkbox']").forEach(checkbox => {
-        checkbox.addEventListener("change", () => {
-            const priceInput = checkbox.closest(".size-price-row").querySelector("input[type='number']");
-            priceInput.disabled = !checkbox.checked;
-            priceInput.required = checkbox.checked;
-        });
+function setPreview(url) {
+    const requestedUrl = String(url || "").trim();
+    previewImage.onerror = null;
+    if (!url) {
+        previewImage.hidden = true;
+        previewImage.removeAttribute("src");
+        previewLabel.hidden = false;
+        return;
+    }
+    previewImage.hidden = false;
+    previewLabel.hidden = true;
+    previewImage.onerror = () => { previewImage.hidden = true; previewLabel.hidden = false; };
+    getStoredImageUrl(requestedUrl).then(resolved => {
+        if (imageUrlInput.value.trim() !== requestedUrl) return;
+        previewImage.src = resolved;
+    }).catch(() => {
+        if (imageUrlInput.value.trim() === requestedUrl) {
+            previewImage.hidden = true;
+            previewLabel.hidden = false;
+        }
     });
 }
 
-function resetProductForm() {
-    const form = document.querySelector("#product form");
+function openProductDialog(product = null) {
+    editingProductId = product?.id || null;
     form.reset();
-    editingProductId = null;
-    document.querySelector("#product h1").textContent = "Adicionar produto";
-    document.querySelector("#product_header p").textContent = "Preencha os dados do novo produto";
-    document.getElementById("save-product").textContent = "Adicionar produto";
-    updateImagePreview();
-    renderSizeFields("pizza");
+    errorMessage.hidden = true;
+    imageFileInput.value = "";
+    document.querySelector("#product_header h1").textContent = product ? "Editar produto" : "Adicionar produto";
+    document.querySelector("#product_header p").textContent = product ? "Atualize os dados do produto" : "Preencha os dados do novo produto";
+    saveButton.textContent = product ? "Salvar alterações" : "Adicionar produto";
+    nameInput.value = product?.name || "";
+    descriptionInput.value = product?.description || "";
+    imageUrlInput.value = product?.imageUrl || "";
+    document.getElementById(product?.active === false ? "status_inactive" : "status_active").checked = true;
+    const categorySelect = document.getElementById("product-category");
+    categorySelect.replaceChildren(...catalog.map(category => {
+        const option = document.createElement("option");
+        option.value = category.id;
+        option.textContent = category.name;
+        return option;
+    }));
+    if (product) categorySelect.value = product.categoryId;
+    if (!categorySelect.value && catalog.length) categorySelect.selectedIndex = 0;
+    const categoryId = categorySelect.value;
+    const prices = product?.sizes.map(size => ({ sizeId: size.id, priceCents: size.price })) || [];
+    renderSizePrices(categoryId, prices);
+    setPreview(product?.imageUrl || "");
+    dialog.showModal();
 }
 
-function edit_product(productId = null) {
-    const dialog = document.getElementById("product");
-    const product = productId ? getProducts().find(item => isSameProductId(item.id, productId)) : null;
-
-    resetProductForm();
-    if (product) {
-        editingProductId = product.id;
-        document.querySelector("#product h1").textContent = "Editar produto";
-        document.querySelector("#product_header p").textContent = "Atualize os dados do produto";
-        document.getElementById("save-product").textContent = "Salvar alterações";
-        document.querySelector(`[name="type"][value="${product.type}"]`).checked = true;
-        document.getElementById("name").value = product.name;
-        document.getElementById("desc").value = product.description;
-        document.getElementById("image_url").value = getProductImageName(product);
-        updateImagePreview(imagePath(getProductImageName(product)));
-        document.querySelector(`[name="status"][value="${product.status}"]`).checked = true;
-        renderSizeFields(product.type, product.sizes);
-    }
-
-    if (!dialog.open) dialog.showModal();
+async function uploadImage(file) {
+    const url = imageUrlInput.value.trim();
+    if (url) return url;
+    throw new Error("O envio de arquivos ainda não está configurado. Informe uma URL de imagem.");
 }
 
-async function create_product(product) {
-    await fetch(`api/products/`, {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json"
-        },
-        body: JSON.stringify(product)
-    });
-    console.log(JSON.stringify(product));
-}
-
-function handleFormSubmit(event) {
+async function submitProduct(event) {
     event.preventDefault();
-    const formData = new FormData(event.currentTarget);
-    const type = formData.get("type");
-    const product = {
-        id: editingProductId || 0,
-        type,
-        name: formData.get("name").trim(),
-        description: formData.get("desc").trim(),
-        imageName: formData.get("image_url").trim(),
-        imageFit: "COVER",
-        status: formData.get("status"),
-        sizes: productSizes[type]
-            .map((name, index) => ({
-                name: convertName(name),
-                price: priceToCents(formData.get(`size-${index}`)),
-                enabled: document.getElementById(`size-enabled-${index}`).checked
-            }))
-            .filter(size => size.enabled)
-            .reduce(
-                (sizes, { name, price }) => { sizes[name] = price; return sizes; }, {})
-    };
-    const products = getProducts();
-    const productIndex = products.findIndex(item => isSameProductId(item.id, product.id));
-    console.log(product);
-    if (productIndex >= 0) {
-        // Update
-        products[productIndex] = product;
+    errorMessage.hidden = true;
+    saveButton.disabled = true;
+    try {
+        let imageUrl = imageUrlInput.value.trim();
+        if (editingProductId && !imageUrl && !imageFileInput.files[0]) {
+            imageUrl = getCatalogProducts().find(item => String(item.id) === String(editingProductId))?.imageUrl || "";
+        }
+        if (imageFileInput.files[0]) imageUrl = await uploadImage(imageFileInput.files[0]);
+        const prices = [...sizePrices.querySelectorAll(".size-price-row")].flatMap(row => {
+            const checkbox = row.querySelector("input[type=checkbox]");
+            if (!checkbox.checked) return [];
+            const raw = row.querySelector("input[type=number]").value;
+            const parsed = Number(raw.replace(",", "."));
+            if (!raw || !Number.isFinite(parsed) || parsed < 0) throw new Error("Informe um preço válido para cada tamanho selecionado.");
+            return [{ sizeId: checkbox.dataset.sizeId, priceCents: Math.round(parsed * 100) }];
+        });
+        if (!prices.length) throw new Error("Selecione ao menos um tamanho e informe o preço.");
+        const payload = {
+            categoryId: document.getElementById("product-category").value,
+            name: nameInput.value.trim(),
+            description: descriptionInput.value.trim(),
+            imageUrl,
+            active: document.getElementById("status_active").checked,
+            prices
+        };
+        await request(editingProductId ? `${API}/admin/products/${encodeURIComponent(editingProductId)}` : `${API}/admin/products`, {
+            method: editingProductId ? "PUT" : "POST",
+            body: JSON.stringify(payload)
+        });
+        dialog.close();
+        await loadProductsFromBackend();
+    } catch (error) {
+        errorMessage.textContent = error.message || "Não foi possível salvar o produto.";
+        errorMessage.hidden = false;
+    } finally {
+        saveButton.disabled = false;
     }
-    else {
-        // Create
-        products.push(product);
-        create_product(product);
-    }
-    saveProducts(products);
-    event.currentTarget.closest("dialog").close();
-    renderProducts();
 }
 
-function bindProductList() {
-    const productList = document.getElementById("products-list");
-    if (!productList || productList.dataset.bound === "true") return;
-    productList.dataset.bound = "true";
-    productList.addEventListener("click", event => {
-        const actionButton = event.target.closest("button");
-        if (!actionButton) return;
-        const editId = actionButton.dataset.editId;
-        const deleteId = actionButton.dataset.deleteId;
-        const statusId = actionButton.dataset.statusId;
-        if (editId) edit_product(editId);
-        if (statusId) {
-            const products = getProducts();
-            const product = products.find(item => isSameProductId(item.id, statusId));
-            if (!product) return;
-            product.status = product.status === "active" ? "inactive" : "active";
-            saveProducts(products);
-            renderProducts();
-        }
-        if (deleteId) {
-            saveProducts(getProducts().filter(product => !isSameProductId(product.id, deleteId)));
-            renderProducts();
+function initializeProductPage() {
+    if (productPageInitialized) return;
+    productPageInitialized = true;
+    bindProductActions(document.getElementById("products-list"));
+    document.getElementById("add-product-button").addEventListener("click", () => openProductDialog());
+    document.getElementById("product-category").addEventListener("change", event => renderSizePrices(event.target.value));
+    form.addEventListener("submit", submitProduct);
+    imageUrlInput.addEventListener("input", () => { imageFileInput.value = ""; setPreview(imageUrlInput.value.trim()); });
+    imageFileInput.addEventListener("change", () => {
+        const file = imageFileInput.files[0];
+        if (file) {
+            imageUrlInput.value = "";
+            const localUrl = URL.createObjectURL(file);
+            setPreview(localUrl);
+            previewImage.addEventListener("load", () => URL.revokeObjectURL(localUrl), { once: true });
         }
     });
-}
-
-function bindProductFilters() {
-    document.querySelectorAll("#table-and-nav nav button").forEach(button => {
-        if (button.dataset.bound === "true") return;
-        button.dataset.bound = "true";
-        button.addEventListener("click", () => {
-            document.querySelector(".border-bottom-active")?.classList.remove("border-bottom-active");
-            button.classList.add("border-bottom-active");
-            activeFilter = { "everyting-btn": "all", "pizzas-btn": "pizza", "calzones-btn": "calzone", "drinks-btn": "drink" }[button.id];
-            renderProducts();
-        });
+    loadProductsFromBackend().catch(error => {
+        console.error("Não foi possível carregar o catálogo.", error);
+        document.getElementById("products-list").innerHTML = '<tr><td colspan="4">Não foi possível carregar o catálogo.</td></tr>';
     });
-}
-
-async function initializeProductPage() {
-    initializeProducts();
-    if (!productPageInitialized) {
-        const form = document.querySelector("#product form");
-        form.addEventListener("submit", handleFormSubmit);
-        const imageUrl = document.getElementById("image_url");
-        const imageFile = document.getElementById("image_file");
-        imageUrl.addEventListener("input", () => updateImagePreview(imagePath(imageUrl.value.trim())));
-        imageFile.addEventListener("change", () => {
-            const [file] = imageFile.files;
-            if (!file) return;
-            const reader = new FileReader();
-            reader.addEventListener("load", () => {
-                imageUrl.value = reader.result;
-                updateImagePreview(reader.result);
-            });
-            reader.readAsDataURL(file);
-        });
-        document.querySelectorAll("[name='type']").forEach(input => input.addEventListener("change", () => renderSizeFields(input.value)));
-        productPageInitialized = true;
-    }
-    bindProductList();
-    bindProductFilters();
-    renderSizeFields("pizza");
-    renderProducts();
-    if (!productListLoadedFromBackend) {
-        try {
-            await loadProductsFromBackend();
-            renderProducts();
-        } catch (error) {
-            console.warn("Nao foi possivel carregar os produtos do backend.", error);
-        }
-    }
 }
 
 document.addEventListener("DOMContentLoaded", initializeProductPage);

@@ -11,6 +11,9 @@ public record ProductResponse(
         Integer price,
         String imageUrl,
         ImageFitType imageFit,
-        int sortOrder
+        int sortOrder,
+        UUID categoryId,
+        String categoryName,
+        boolean active
 ) {
 }

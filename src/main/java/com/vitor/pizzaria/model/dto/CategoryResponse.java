@@ -7,6 +7,7 @@ import java.util.UUID;
 public record CategoryResponse(
         UUID id,
         List<SizeResponse> sizes,
+        List<ProductResponse> products,
         String name,
         String description,
         // String image,

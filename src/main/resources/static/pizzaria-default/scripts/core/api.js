@@ -59,7 +59,15 @@ function normalizeCatalog(catalog) {
             : [],
 
         products: Array.isArray(category.products)
-            ? category.products
+            ? category.products.map(product => ({
+                id: product.id,
+                name: product.name,
+                description: product.description,
+                price: product.price,
+                imageUrl: product.imageUrl,
+                imageFit: product.imageFit,
+                sortOrder: product.sortOrder ?? 0
+            }))
             : []
     }));
 }

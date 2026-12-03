@@ -9,9 +9,7 @@ import java.util.List;
 import java.util.UUID;
 
 public interface SizeRepository extends JpaRepository<Size, UUID> {
-    List<Size> getSizesByRestaurantId(UUID restaurantId);
-
-    List<Size> getSizesByRestaurantIdAndCategoryIdAndActiveTrue(UUID restaurantId, UUID categoryId);
-
     List<Size> getSizesByRestaurantIdAndActiveTrue(UUID tenant);
+
+    List<Size> getSizesByRestaurantIdAndCategoryIdAndActiveTrue(UUID tenant, UUID categoryId);
 }

@@ -1,10 +1,7 @@
 import {
     formatPrice,
-    getImageStorage,
-    getStoredImageUrl
+    createStoredImage
 } from  "../core/utils.js";
-
-const RANDOM_IMAGE_URL = "https://picsum.photos/600/400";
 
 function sortByOrder(items) {
     return [...items].sort((a, b) => b.sortOrder - a.sortOrder);
@@ -27,57 +24,7 @@ function getLowestPrice(products) {
  */
 
 function createImage(imageUrl, alt, imageFit = null) {
-    const image = document.createElement("img");
-
-    image.alt = alt;
-
-    if (imageFit) {
-        image.style.objectFit = imageFit.toLowerCase();
-    }
-
-    let fallbackIndex = 0;
-    let fallbackUrls = [];
-
-    image.addEventListener("error", () => {
-        fallbackIndex++;
-
-        if (fallbackIndex < fallbackUrls.length) {
-            image.src = fallbackUrls[fallbackIndex];
-        }
-    });
-
-    Promise.all([
-        getStoredImageUrl(imageUrl),
-        getImageStorage("default.webp")
-    ])
-        .then(([storedImageUrl, defaultImageUrl]) => {
-            fallbackUrls = [
-                imageUrl,
-                storedImageUrl,
-                defaultImageUrl,
-                `${RANDOM_IMAGE_URL}?random=${Date.now()}-${Math.random()}`
-            ].filter((url, index, urls) =>
-                url && urls.indexOf(url) === index
-            );
-
-            console.log("storedImageUrl" + storedImageUrl);
-            console.log("defaultImageUrl" + defaultImageUrl);
-            fallbackIndex = 0;
-            image.src = fallbackUrls[0];
-        })
-        .catch(() => {
-            fallbackUrls = [
-                imageUrl,
-                `${RANDOM_IMAGE_URL}?random=${Date.now()}-${Math.random()}`
-            ].filter((url, index, urls) =>
-                url && urls.indexOf(url) === index
-            );
-
-            fallbackIndex = 0;
-            image.src = fallbackUrls[0];
-        });
-
-    return image;
+    return createStoredImage(imageUrl, alt, imageFit);
 }
 
 
@@ -98,7 +45,7 @@ function createStartingPrice(products) {
     return paragraph;
 }
 
-function createSizeCard(size, category) {
+function createSizeCard(size, category, imageFirst = false) {
     const button = document.createElement("button");
 
     button.className = "card";
@@ -125,15 +72,13 @@ function createSizeCard(size, category) {
         createStartingPrice(size.products)
     );
 
-    button.appendChild(content);
-
-    button.appendChild(
-        createImage(
-            size.imageUrl,
-            size.name,
-            size.imageFit
-        )
-    );
+    const image = createImage(size.imageUrl, size.name, size.imageFit);
+    if (imageFirst) {
+        button.classList.add("best-seller-card");
+        button.append(image, content);
+    } else {
+        button.append(content, image);
+    }
 
     return button;
 }
@@ -152,7 +97,7 @@ function createSizes(sizes, category) {
     return cards;
 }
 
-function createProductCard(product) {
+function createProductCard(product, imageFirst = false) {
     const button = document.createElement("button");
 
     button.className = "card";
@@ -179,15 +124,13 @@ function createProductCard(product) {
 
     content.appendChild(price);
 
-    button.appendChild(content);
-
-    button.appendChild(
-        createImage(
-            product.imageUrl,
-            product.name,
-            product.imageFit
-        )
-    );
+    const image = createImage(product.imageUrl, product.name, product.imageFit);
+    if (imageFirst) {
+        button.classList.add("best-seller-card");
+        button.append(image, content);
+    } else {
+        button.append(content, image);
+    }
 
     return button;
 }
@@ -238,6 +181,47 @@ function createCategorySection(category) {
     return section;
 }
 
+function renderBestSellers(catalog) {
+    const container = document.getElementById("best_sellers_cards");
+
+    if (!container) {
+        return;
+    }
+
+    const pizzaCategories = catalog.filter(category =>
+        category.name.toLowerCase().includes("pizza")
+    );
+    const sodaCategories = catalog.filter(category =>
+        /refrigerante|bebida|drink|soda/i.test(category.name)
+    );
+
+    const pizzaCards = pizzaCategories.flatMap(category =>
+        sortByOrder(category.sizes ?? []).map(size =>
+            createSizeCard(size, category, true)
+        )
+    );
+    const sodaProducts = sodaCategories
+        .flatMap(category => (category.products ?? []).map(product => ({
+            ...product,
+            categoryId: category.id,
+            categoryName: category.name
+        })))
+        .sort((a, b) => b.sortOrder - a.sortOrder)
+        .slice(0, 2);
+
+    const sodaCards = sodaProducts.map(product => {
+        const card = createProductCard(product, true);
+        card.dataset.categoryId = product.categoryId;
+        card.dataset.bestSellerProductId = product.id;
+        return card;
+    });
+
+    container.replaceChildren(
+        ...pizzaCards,
+        ...sodaCards
+    );
+}
+
 export function renderCatalog(catalog) {
     const container = document.getElementById("sections_products");
 
@@ -258,4 +242,5 @@ export function renderCatalog(catalog) {
     }
 
     container.appendChild(fragment);
+    renderBestSellers(catalog);
 }

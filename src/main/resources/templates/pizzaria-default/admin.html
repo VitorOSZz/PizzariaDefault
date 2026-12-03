@@ -4,6 +4,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="_csrf" th:content="${_csrf.token}">
+    <meta name="_csrf_header" th:content="${_csrf.headerName}">
     <meta name="robots" content="noindex">
     <title>Admin</title>
     <link rel="stylesheet" th:href="@{/pizzaria-default/styles/root.css}">
@@ -30,21 +32,21 @@
             <nav><button type="button" id="products-page-button" class="active">Produtos</button><button type="button" id="settings-page-button">Configuracoes</button></nav>
         </aside>
         <main>
+            <div id="products-page">
             <div id="main-header">
                 <div>
                     <h2 class="which_page">Produtos</h2>
                     <h3>0 produtos cadastrados</h3>
                 </div>
-                <div id="add-product"><button type="button" onclick="edit_product()">Adicionar Produto</button></div>
+                <div id="add-product"><button type="button" id="add-product-button">Adicionar Produto</button></div>
             </div>
             <div id="table-and-nav">
-                <nav><button type="button" id="everyting-btn" class="border-bottom-active">Todos</button><button type="button" id="pizzas-btn">Pizzas</button><button type="button" id="calzones-btn">Calzones</button><button type="button" id="drinks-btn">Bebidas</button></nav>
+                <nav aria-label="Filtrar produtos por tamanho"></nav>
                 <section id="products">
                     <table>
                         <thead>
                             <tr>
                                 <th>Produto</th>
-                                <th>Categoria</th>
                                 <th>Preço</th>
                                 <th>Status</th>
                                 <th>Ações</th>
@@ -54,6 +56,8 @@
                     </table>
                 </section>
             </div>
+            </div>
+            <section id="settings-page" hidden></section>
         </main>
     </div>
     <dialog id="product">
@@ -65,16 +69,13 @@
         </div>
         <div id="product_body">
             <form action="">
-                <fieldset id="product_type">
-                    <legend>Tipo de produto</legend>
-                    <div><input type="radio" id="pizza" name="type" value="pizza" checked><label for="pizza">Pizza</label><input type="radio" id="drink" name="type" value="drink"><label for="drink">Bebida</label><input type="radio" id="calzone" name="type" value="calzone"><label for="calzone">Calzone</label></div>
-                </fieldset>
+                <div id="product_category" class="product-category-field"><label for="product-category">Categoria do Produto</label><select id="product-category" required></select></div>
                 <div id="product_description">
                     <div id="product_name"><label for="name">Nome <span>*</span></label><input type="text" name="name" id="name" placeholder="Pizza de Calabresa" required></div>
                     <div id="product_desc"><label for="desc">Descrição</label><input type="text" name="desc" id="desc" placeholder="Calabresa, queijo parmesão, presunto"></div>
                     <div id="product_image"><label for="image_url">Imagem</label>
                         <div>
-                            <div id="image-preview"><span>Prévia</span><img id="preview-image" alt="Prévia do produto"></div>
+                            <div id="image-preview"><span>Prévia</span><img id="preview-image" alt="Prévia do produto" hidden></div>
                             <div id="image_text"><input type="file" name="image_file" id="image_file"><label for="image_file">Imagem do seu computador</label><input type="text" name="image_url" id="image_url" placeholder="Imagem por url da web"></div>
                         </div>
                     </div>
@@ -82,17 +83,18 @@
                         <legend>Status</legend>
                         <div><input type="radio" id="status_active" name="status" value="active" checked><label for="status_active">Ativo</label><input type="radio" id="status_inactive" name="status" value="inactive"><label for="status_inactive">Inativo</label></div>
                     </fieldset>
-                    <div><label for="sizeId-prices">Tamanhos e preços</label>
+                    <div><label for="size-prices">Tamanhos e preços</label>
                         <p>Ative os tamanhos disponíveis e defina o preço de cada um.</p>
                     </div>
-                    <div id="sizeId-prices" aria-label="Tamanhos e preços"></div><button type="submit" id="save-product">Adicionar produto</button>
+                    <div id="size-prices" aria-label="Tamanhos e preços"></div><button type="submit" id="save-product">Adicionar produto</button>
+                    <p id="product-form-error" role="alert" hidden></p>
                 </div>
             </form>
         </div>
     </dialog>
-    <script th:src="@{/pizzaria-default/scripts/admin/product.js}"></script>
-    <script th:src="@{/pizzaria-default/scripts/admin/settings.js}"></script>
-    <script th:src="@{/pizzaria-default/scripts/admin/admin-navigation.js}"></script>
+    <script type="module" th:src="@{/pizzaria-default/scripts/pages/admin/product.js}"></script>
+    <script type="module" th:src="@{/pizzaria-default/scripts/pages/admin/settings.js}"></script>
+    <script type="module" th:src="@{/pizzaria-default/scripts/pages/admin/admin-navigation.js}"></script>
 </body>
 
 </html>

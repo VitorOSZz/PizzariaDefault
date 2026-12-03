@@ -2,7 +2,9 @@ package com.vitor.pizzaria.config;
 
 import com.vitor.pizzaria.auth.LoginAttemptService;
 import com.vitor.pizzaria.model.entity.UserAccount;
+import com.vitor.pizzaria.repository.RestaurantRepository;
 import com.vitor.pizzaria.repository.UserAccountRepository;
+import com.vitor.pizzaria.service.tenants.TenantRegistry;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -32,6 +34,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 
 @Configuration
 @EnableJdbcHttpSession
@@ -62,10 +65,15 @@ class SecurityConfiguration {
                 throw new DisabledException(normalizedEmail);
             }
 
+            var authorities = new java.util.ArrayList<SimpleGrantedAuthority>();
+            authorities.add(new SimpleGrantedAuthority("ROLE_" + roleName(user.getRole())));
+            if (user.getRestaurant() != null) {
+                authorities.add(new SimpleGrantedAuthority("TENANT_" + user.getRestaurant().getId()));
+            }
             return new org.springframework.security.core.userdetails.User(
                     user.getEmail(),
                     user.getPasswordHash(),
-                    List.of(new SimpleGrantedAuthority("ROLE_" + roleName(user.getRole())))
+                    authorities
             );
         };
     }
@@ -74,6 +82,8 @@ class SecurityConfiguration {
     SecurityFilterChain securityWebFilterChain(
             HttpSecurity http,
             LoginAttemptService loginAttemptService,
+            TenantRegistry tenantRegistry,
+            UserAccountRepository userAccountRepository,
             @Value("${app.security.login-redirect-url:/pizzaria-default/admin}") String loginRedirectUrl
     ) throws Exception {
         http
@@ -86,8 +96,12 @@ class SecurityConfiguration {
                         .requestMatchers(HttpMethod.GET, "/{slug}", "/{slug}/", "/{slug}/checkout", "/{slug}/checkout/").permitAll()
                         .requestMatchers(HttpMethod.GET, "/{slug}/api/catalog").permitAll()
                         .requestMatchers(HttpMethod.GET, "/{slug}/api/images/getImageStorage").permitAll()
-                        .requestMatchers("/{slug}/admin", "/{slug}/admin/").hasRole("ADMIN")
-                        .requestMatchers("/{slug}/admin/**").hasRole("ADMIN")
+                        .requestMatchers("/{slug}/api/admin/**").access((authentication, context) ->
+                                hasTenantAdmin(authentication.get(), context.getRequest().getRequestURI(), tenantRegistry, userAccountRepository))
+                        .requestMatchers("/{slug}/admin", "/{slug}/admin/").access((authentication, context) ->
+                                hasTenantAdmin(authentication.get(), context.getRequest().getRequestURI(), tenantRegistry, userAccountRepository))
+                        .requestMatchers("/{slug}/admin/**").access((authentication, context) ->
+                                hasTenantAdmin(authentication.get(), context.getRequest().getRequestURI(), tenantRegistry, userAccountRepository))
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(exception -> exception
@@ -134,6 +148,30 @@ class SecurityConfiguration {
         );
 
         return http.build();
+    }
+
+    private org.springframework.security.authorization.AuthorizationDecision hasTenantAdmin(
+            org.springframework.security.core.Authentication authentication,
+            String requestUri,
+            TenantRegistry tenantRegistry,
+            UserAccountRepository userAccountRepository
+    ) {
+        if (authentication == null || !authentication.isAuthenticated()
+                || authentication.getAuthorities().stream().noneMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()))) {
+            return new org.springframework.security.authorization.AuthorizationDecision(false);
+        }
+
+        String[] pathParts = requestUri.split("/");
+        if (pathParts.length < 2 || pathParts[1].isBlank()) {
+            return new org.springframework.security.authorization.AuthorizationDecision(false);
+        }
+
+        UUID tenantId = tenantRegistry.findRestaurantId(pathParts[1]);
+        UUID userTenantId = userAccountRepository.findByEmail(authentication.getName())
+                .map(account -> account.getRestaurant() == null ? null : account.getRestaurant().getId())
+                .orElse(null);
+        boolean belongsToTenant = tenantId != null && tenantId.equals(userTenantId);
+        return new org.springframework.security.authorization.AuthorizationDecision(belongsToTenant);
     }
 
     private OncePerRequestFilter loginRateLimitFilter(LoginAttemptService loginAttemptService) {

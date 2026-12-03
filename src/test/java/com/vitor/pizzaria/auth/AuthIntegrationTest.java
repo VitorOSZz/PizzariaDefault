@@ -1,6 +1,8 @@
 package com.vitor.pizzaria.auth;
 
 import com.vitor.pizzaria.model.entity.UserAccount;
+import com.vitor.pizzaria.model.entity.Restaurant;
+import com.vitor.pizzaria.repository.RestaurantRepository;
 import com.vitor.pizzaria.repository.UserAccountRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -8,7 +10,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
@@ -49,6 +50,9 @@ class AuthIntegrationTest {
     private UserAccountRepository userAccountRepository;
 
     @Autowired
+    private RestaurantRepository restaurantRepository;
+
+    @Autowired
     private LoginAttemptService loginAttemptService;
 
     @Autowired
@@ -60,8 +64,18 @@ class AuthIntegrationTest {
         jdbcTemplate.update("delete from spring_session_attributes");
         jdbcTemplate.update("delete from spring_session");
         userAccountRepository.deleteAll();
+        restaurantRepository.deleteAll();
 
-        saveUser(ADMIN_EMAIL, "ADMIN", true);
+        Restaurant restaurant = new Restaurant();
+        restaurant.setId(UUID.randomUUID());
+        restaurant.setStatus("ACTIVE");
+        restaurant.setName("Pizzaria Default");
+        restaurant.setSlug("pizzaria-default");
+        restaurant.setCreatedAt(OffsetDateTime.now());
+        restaurant.setUpdatedAt(OffsetDateTime.now());
+        restaurant = restaurantRepository.save(restaurant);
+
+        saveUser(ADMIN_EMAIL, "ADMIN", true, restaurant);
         saveUser(USER_EMAIL, "USER", true);
     }
 
@@ -178,6 +192,35 @@ class AuthIntegrationTest {
     }
 
     @Test
+    @DisplayName("admin não acessa outro tenant alterando o slug")
+    void adminCannotAccessAnotherTenant() throws Exception {
+        MvcResult loginResult = loginSuccessfully();
+        Restaurant otherRestaurant = new Restaurant();
+        otherRestaurant.setId(UUID.randomUUID());
+        otherRestaurant.setStatus("ACTIVE");
+        otherRestaurant.setName("Outro Tenant");
+        otherRestaurant.setSlug("outro-tenant");
+        otherRestaurant.setCreatedAt(OffsetDateTime.now());
+        otherRestaurant.setUpdatedAt(OffsetDateTime.now());
+        restaurantRepository.save(otherRestaurant);
+
+        mockMvc.perform(get("/outro-tenant/admin")
+                        .cookie(loginResult.getResponse().getCookie("JSESSIONID")))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("sessão antiga sem vínculo de tenant volta ao login do tenant")
+    void staleAdminSessionRedirectsToTenantLogin() throws Exception {
+        MvcResult loginResult = loginSuccessfully();
+        jdbcTemplate.update("update users set restaurant_id = null where email = ?", ADMIN_EMAIL);
+
+        mockMvc.perform(get("/pizzaria-default/admin")
+                        .cookie(loginResult.getResponse().getCookie("JSESSIONID")))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     @DisplayName("rate limit bloqueia POST /login após falhas repetidas")
     void loginIsRateLimitedAfterRepeatedFailuresForUsernameAndIp() throws Exception {
         for (int attempt = 0; attempt < 5; attempt++) {
@@ -207,9 +250,14 @@ class AuthIntegrationTest {
     }
 
     private void saveUser(String email, String role, boolean active) {
+        saveUser(email, role, active, null);
+    }
+
+    private void saveUser(String email, String role, boolean active, Restaurant restaurant) {
         OffsetDateTime now = OffsetDateTime.now();
         UserAccount user = new UserAccount();
         user.setId(UUID.randomUUID());
+        user.setRestaurant(restaurant);
         user.setName(email);
         user.setEmail(email);
         user.setPasswordHash(passwordEncoder.encode(PASSWORD));

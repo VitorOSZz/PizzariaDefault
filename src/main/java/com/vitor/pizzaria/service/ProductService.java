@@ -8,6 +8,10 @@ import org.springframework.stereotype.Service;
 
 import java.util.*;
 import java.util.stream.Collectors;
+import java.time.OffsetDateTime;
+import org.springframework.http.HttpStatus;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 @Service
 public class ProductService {
 
@@ -33,7 +37,7 @@ public class ProductService {
         // Queries
 
         Map<UUID, Product> products = productRepository
-                .getProductsByRestaurantIdAndActiveTrue(tenant)
+                    .getProductsByRestaurantIdAndActiveTrue(tenant)
                 .stream()
                 .collect(Collectors.toMap(
                         Product::getId,
@@ -58,6 +62,25 @@ public class ProductService {
 
         for (Category category : categoryRepository.getCategoriesByRestaurantIdAndActiveTrue(tenant)) {
             HashMap<UUID, SizeResponse> sizesResponse = new HashMap<>();
+            List<ProductResponse> productsInCategory = products.values().stream()
+                    .filter(product -> category.getId().equals(product.getCategory().getId()))
+                    .map(product -> {
+                        ProductPrice price = productPrices.values().stream()
+                                .filter(productPrice -> product.getId().equals(productPrice.getProductId()))
+                                .filter(productPrice -> tenant.equals(productPrice.getRestaurantId()))
+                                .filter(productPrice -> Boolean.TRUE.equals(productPrice.getActive()))
+                                .findFirst()
+                                .orElse(null);
+                        if (price == null) return null;
+                        return new ProductResponse(
+                                product.getId(), product.getName(), product.getDescription(),
+                                price.getPriceCents(), product.getImageUrl(), product.getImageFit(),
+                                product.getSortOrder(), category.getId(), category.getName(),
+                                Boolean.TRUE.equals(product.getActive())
+                        );
+                    })
+                    .filter(Objects::nonNull)
+                    .toList();
 
             for (Size size : sizes
                     .values()
@@ -78,16 +101,21 @@ public class ProductService {
 
                 List<ProductResponse> productsResponsesInThatSize = new ArrayList<>();
                 for (ProductPrice productPrice : productsInThatSize) {
+                    Product product = products.get(productPrice.getProductId());
+                    if (product == null) continue;
 
                     productsResponsesInThatSize.add(
                             new ProductResponse(
                                     productPrice.getProductId(),
-                                    products.get(productPrice.getProductId()).getName(),
-                                    products.get(productPrice.getProductId()).getDescription(),
+                                    product.getName(),
+                                    product.getDescription(),
                                     productPrice.getPriceCents(),
-                                    products.get(productPrice.getProductId()).getImageUrl(),
-                                    products.get(productPrice.getProductId()).getImageFit(),
-                                    products.get(productPrice.getProductId()).getSortOrder()
+                                    product.getImageUrl(),
+                                    product.getImageFit(),
+                                    product.getSortOrder(),
+                                    product.getCategory().getId(),
+                                    product.getCategory().getName(),
+                                    Boolean.TRUE.equals(product.getActive())
                             )
                     );
                 }
@@ -110,6 +138,7 @@ public class ProductService {
                     new CategoryResponse(
                             category.getId(),
                             sizesResponse.values().stream().toList(),
+                            productsInCategory,
                             category.getName(),
                             category.getDescription(),
                             category.getSortOrder()
@@ -121,4 +150,90 @@ public class ProductService {
 
         return catalog;
     }
+
+    @Transactional
+    public List<CategoryResponse> getAdminCatalog() {
+        return getCatalog();
+    }
+
+    @Transactional
+    public Product saveProduct(ProductRequest request, UUID productId) {
+        UUID tenant = tenantContext.getTenantId();
+        if (tenant == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        Category category = categoryRepository.getCategoryByIdAndRestaurantId(request.categoryId(), tenant);
+        if (category == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Categoria inválida.");
+        if (request.name() == null || request.name().isBlank()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Nome obrigatório.");
+        if (request.prices() == null || request.prices().isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Informe ao menos um preço.");
+
+        Product product = productId == null ? new Product() : productRepository.findById(productId)
+                .filter(existing -> tenant.equals(existing.getRestaurant().getId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        if (productId == null) {
+            product.setId(UUID.randomUUID());
+            product.setRestaurant(new Restaurant());
+            product.getRestaurant().setId(tenant);
+            product.setSortOrder(0);
+            OffsetDateTime now = OffsetDateTime.now();
+            product.setCreatedAt(now);
+            product.setUpdatedAt(now);
+        }
+        product.setCategory(category);
+        product.setName(request.name().trim());
+        product.setDescription(request.description());
+        product.setImageUrl(request.imageUrl());
+        List<Size> sizes = sizeRepository.getSizesByRestaurantIdAndCategoryIdAndActiveTrue(tenant, category.getId());
+        Map<UUID, Integer> prices = new HashMap<>();
+        for (PriceRequest price : request.prices()) {
+            if (price.priceCents() == null || price.priceCents() < 0 || prices.put(price.sizeId(), price.priceCents()) != null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Preços inválidos.");
+            }
+        }
+        Set<UUID> allowedSizes = sizes.stream().map(Size::getId).collect(Collectors.toSet());
+        if (prices.isEmpty() || !allowedSizes.containsAll(prices.keySet())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tamanho inválido.");
+        product.setImageFit(com.vitor.pizzaria.enums.ImageFitType.COVER);
+        product.setActive(Boolean.TRUE.equals(request.active()));
+        product = productRepository.save(product);
+        List<ProductPrice> existingPrices = productPriceRepository.getProductPricesByRestaurantIdAndProductId(tenant, product.getId());
+        for (ProductPrice existing : existingPrices) {
+            if (prices.containsKey(existing.getSizeId())) {
+                existing.setPriceCents(prices.get(existing.getSizeId()));
+                existing.setActive(true);
+            } else {
+                existing.setActive(false);
+            }
+        }
+        Set<UUID> knownSizes = existingPrices.stream().map(ProductPrice::getSizeId).collect(Collectors.toSet());
+        for (Map.Entry<UUID, Integer> price : prices.entrySet()) {
+            if (!knownSizes.contains(price.getKey())) {
+                ProductPrice newPrice = new ProductPrice();
+                newPrice.setId(UUID.randomUUID());
+                newPrice.setProductId(product.getId());
+                newPrice.setRestaurant(tenant);
+                newPrice.setActive(true);
+                newPrice.setPriceCents(price.getValue());
+                newPrice.setSizeId(price.getKey());
+                newPrice.setCreatedAt(OffsetDateTime.now());
+                newPrice.setUpdatedAt(OffsetDateTime.now());
+                existingPrices.add(newPrice);
+            }
+        }
+        productPriceRepository.saveAll(existingPrices);
+        return product;
+    }
+
+    @Transactional
+    public void deleteProduct(UUID productId) {
+        UUID tenant = tenantContext.getTenantId();
+        Product product = productRepository.findById(productId)
+                .filter(existing -> tenant != null && tenant.equals(existing.getRestaurant().getId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        product.setActive(false);
+        productRepository.save(product);
+        List<ProductPrice> prices = productPriceRepository.getProductPricesByRestaurantIdAndProductId(tenant, productId);
+        prices.forEach(price -> price.setActive(false));
+        productPriceRepository.saveAll(prices);
+    }
+
+    public record ProductRequest(UUID categoryId, String name, String description, String imageUrl, Boolean active, List<PriceRequest> prices) {}
+    public record PriceRequest(UUID sizeId, Integer priceCents) {}
 }

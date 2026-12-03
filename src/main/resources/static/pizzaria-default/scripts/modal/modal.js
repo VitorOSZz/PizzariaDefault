@@ -1,11 +1,11 @@
 import {
-    findSize
+    findSize,
+    getCatalog
 } from "../core/catalog-store.js";
 
 import {
     formatPrice,
-    getImageStorage,
-    getStoredImageUrl
+    createStoredImage
 } from "../core/utils.js";
 
 import {
@@ -20,6 +20,9 @@ const sectionsProducts =
     document.getElementById(
         "sections_products"
     );
+
+const bestSellers =
+    document.getElementById("best_sellers_cards");
 
 const modal =
     document.getElementById("modal");
@@ -47,9 +50,6 @@ const buttonExit =
 const form =
     document.forms["modal_content"];
 
-const RANDOM_IMAGE_URL =
-    "https://picsum.photos/600/400";
-
 let currentSelection = null;
 let maxProducts = 1;
 
@@ -58,57 +58,7 @@ function createImage(
     alt,
     imageFit
 ) {
-    const image =
-        document.createElement("img");
-    const fallbackUrls = [
-        imageUrl,
-        `${RANDOM_IMAGE_URL}?random=${Date.now()}-${Math.random()}`
-    ].filter((url, index, urls) => url && urls.indexOf(url) === index);
-    let fallbackIndex = 0;
-
-    image.src =
-        fallbackUrls[fallbackIndex];
-
-    image.alt = alt;
-
-    if (imageFit) {
-        image.style.objectFit =
-            imageFit.toLowerCase();
-    }
-
-    image.addEventListener(
-        "error",
-        () => {
-            fallbackIndex += 1;
-
-            if (fallbackIndex < fallbackUrls.length) {
-                image.src =
-                    fallbackUrls[fallbackIndex];
-            }
-        }
-    );
-
-    Promise.all([
-        getStoredImageUrl(imageUrl),
-        getImageStorage("default.webp")
-    ]).then(([storedImageUrl, defaultImageUrl]) => {
-        for (const url of [storedImageUrl, defaultImageUrl]) {
-            if (url && !fallbackUrls.includes(url)) {
-                fallbackUrls.splice(
-                    fallbackUrls.length - 1,
-                    0,
-                    url
-                );
-            }
-        }
-
-        if (!imageUrl && fallbackUrls.length > 0) {
-            image.src =
-                fallbackUrls[0];
-        }
-    });
-
-    return image;
+    return createStoredImage(imageUrl, alt, imageFit);
 }
 
 function getMaxProducts(size) {
@@ -431,6 +381,42 @@ function openProductModal(sizeId) {
     modal.showModal();
 }
 
+function openBestSellerDrink(productId, categoryId) {
+    const category = getCatalog().find(
+        item => item.id === categoryId
+    );
+    const product = category?.products?.find(
+        item => item.id === productId
+    );
+
+    if (!category || !product) {
+        return;
+    }
+
+    currentSelection = { category, size: {
+        id: category.id,
+        name: category.name,
+        products: category.products ?? []
+    }};
+    maxProducts = 1;
+
+    renderModalHeader(category, currentSelection.size);
+    renderProducts(category.products ?? []);
+    resetModal();
+
+    const checkbox = productList.querySelector(
+        `input[name="flavor"][value="${CSS.escape(productId)}"]`
+    );
+    if (checkbox) {
+        checkbox.checked = true;
+    }
+    updateCheckboxes();
+
+    modalBuy.disabled = false;
+    closeCart();
+    modal.showModal();
+}
+
 function closeProductModal() {
     currentSelection = null;
 
@@ -449,6 +435,21 @@ function handleCatalogClick(event) {
 
     openProductModal(
         button.dataset.sizeId
+    );
+}
+
+function handleBestSellerClick(event) {
+    const drinkButton = event.target.closest(
+        ".card[data-best-seller-product-id]"
+    );
+
+    if (!drinkButton) {
+        return;
+    }
+
+    openBestSellerDrink(
+        drinkButton.dataset.bestSellerProductId,
+        drinkButton.dataset.categoryId
     );
 }
 
@@ -539,4 +540,9 @@ modal?.addEventListener(
     () => {
         currentSelection = null;
     }
+);
+
+bestSellers?.addEventListener(
+    "click",
+    handleBestSellerClick
 );

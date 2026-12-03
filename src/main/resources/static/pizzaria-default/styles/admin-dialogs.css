@@ -60,12 +60,10 @@ fieldset {
     gap: 14px;
 }
 
-#product_type input[type="radio"],
 #product_status input[type="radio"] {
     display: none;
 }
 
-#product_type legend,
 #product_status legend,
 #product_description label {
     color: var(--admin-text);
@@ -73,7 +71,6 @@ fieldset {
     font-weight: 600;
 }
 
-#product_type>div,
 #product_status>div {
     display: flex;
     gap: 8px;
@@ -81,7 +78,6 @@ fieldset {
     margin-top: 7px;
 }
 
-#product_type>div label,
 #product_status>div label {
     flex: 1;
     padding: 9px 10px;
@@ -94,15 +90,8 @@ fieldset {
     transition: background-color 0.2s, border-color 0.2s;
 }
 
-#product_type>div label:hover,
 #product_status>div label:hover {
     border-color: var(--dialog-red-2);
-}
-
-#product_type input[type="radio"]:checked+label {
-    border-color: var(--dialog-red);
-    background: var(--dialog-red-light);
-    color: var(--dialog-red);
 }
 
 #product_description label span {

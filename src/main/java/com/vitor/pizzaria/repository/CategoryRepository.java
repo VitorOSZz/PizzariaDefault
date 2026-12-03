@@ -12,4 +12,6 @@ public interface CategoryRepository extends JpaRepository<Category, UUID> {
     List<Category> getCategoriesByRestaurantIdAndActiveTrue(UUID restaurantId);
 
     Category getCategoryById(UUID id);
+
+    Category getCategoryByIdAndRestaurantId(UUID id, UUID restaurantId);
 }

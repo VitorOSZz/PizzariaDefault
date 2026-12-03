@@ -10,4 +10,6 @@ public interface ProductPriceRepository extends JpaRepository<ProductPrice, UUID
     List<ProductPrice> getProductPricesByRestaurantId(UUID tenant);
 
     List<ProductPrice> getProductPricesByRestaurantIdAndActiveTrue(UUID tenant);
+
+    List<ProductPrice> getProductPricesByRestaurantIdAndProductId(UUID tenant, UUID productId);
 }

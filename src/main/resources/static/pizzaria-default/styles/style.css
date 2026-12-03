@@ -266,12 +266,12 @@ main h3 {
     display: grid;
 }
 
-#best_sellers .card {
+#best_sellers .best-seller-card {
     grid-template-columns: 1fr;
     margin-bottom: 10px;
 }
 
-#best_sellers .card h4 {
+#best_sellers .best-seller-card h4 {
     margin: 10px 0px;
 }
 
@@ -285,7 +285,7 @@ p span {
     font-weight: 600;
 }
 
-#best_sellers .card img {
+#best_sellers .best-seller-card img {
     height: 200px;
 }
 
