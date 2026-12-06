@@ -9,7 +9,11 @@ import java.util.UUID;
 public interface CategoryRepository extends JpaRepository<Category, UUID> {
     List<Category> getCategoriesByRestaurantId(UUID restaurantId);
 
+    List<Category> getCategoriesByRestaurantIdAndDeletedAtIsNull(UUID restaurantId);
+
     List<Category> getCategoriesByRestaurantIdAndActiveTrue(UUID restaurantId);
+
+    List<Category> getCategoriesByRestaurantIdAndActiveTrueAndDeletedAtIsNull(UUID restaurantId);
 
     Category getCategoryById(UUID id);
 

@@ -14,4 +14,6 @@ public interface ProductRepository extends JpaRepository<Product, UUID> {
     List<Product> getProductsByCategory(Category category);
 
     List<Product> getProductsByRestaurantIdAndActiveTrue(UUID tenant);
+
+    List<Product> getProductsByRestaurantId(UUID tenant);
 }

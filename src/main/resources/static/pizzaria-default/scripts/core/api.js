@@ -33,7 +33,9 @@ function normalizeCatalog(catalog) {
         id: category.id,
         name: category.name,
         description: category.description,
+        imageUrl: category.imageUrl,
         sortOrder: category.sort_order ?? 0,
+        active: category.active !== false,
 
         sizes: Array.isArray(category.sizes)
             ? category.sizes.map(size => ({
@@ -43,6 +45,8 @@ function normalizeCatalog(catalog) {
                 imageUrl: size.imageUrl,
                 imageFit: size.imageFit,
                 sortOrder: size.sort_order ?? 0,
+                maxFlavors: size.maxFlavors ?? 1,
+                active: size.active !== false,
 
                 products: Array.isArray(size.products)
                     ? size.products.map(product => ({

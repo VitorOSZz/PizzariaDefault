@@ -157,6 +157,12 @@ function createCategorySection(category) {
     const title = document.createElement("h3");
     title.textContent = category.name;
 
+    if (category.imageUrl) {
+        const image = createImage(category.imageUrl, category.name);
+        image.classList.add("catalog-category-image");
+        section.appendChild(image);
+    }
+
     section.appendChild(title);
 
     if (category.description) {
@@ -172,7 +178,7 @@ function createCategorySection(category) {
         );
     }
 
-    if (category.products?.length > 0) {
+    if (category.products?.length > 0 && !(category.sizes?.length > 0)) {
         section.appendChild(
             createProducts(category.products)
         );

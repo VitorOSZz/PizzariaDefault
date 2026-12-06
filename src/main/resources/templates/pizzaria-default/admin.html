@@ -29,7 +29,7 @@
     <div id="aside-and-content">
         <aside>
             <h2>Menu</h2>
-            <nav><button type="button" id="products-page-button" class="active">Produtos</button><button type="button" id="settings-page-button">Configuracoes</button></nav>
+            <nav><button type="button" id="products-page-button" class="active">Produtos</button><button type="button" id="settings-page-button">Configurações</button></nav>
         </aside>
         <main>
             <div id="products-page">
@@ -38,7 +38,7 @@
                     <h2 class="which_page">Produtos</h2>
                     <h3>0 produtos cadastrados</h3>
                 </div>
-                <div id="add-product"><button type="button" id="add-product-button">Adicionar Produto</button></div>
+                <div id="add-product"><button type="button" id="add-product-button">Adicionar produto</button></div>
             </div>
             <div id="table-and-nav">
                 <nav aria-label="Filtrar produtos por tamanho"></nav>
@@ -73,10 +73,10 @@
                 <div id="product_description">
                     <div id="product_name"><label for="name">Nome <span>*</span></label><input type="text" name="name" id="name" placeholder="Pizza de Calabresa" required></div>
                     <div id="product_desc"><label for="desc">Descrição</label><input type="text" name="desc" id="desc" placeholder="Calabresa, queijo parmesão, presunto"></div>
-                    <div id="product_image"><label for="image_url">Imagem</label>
+                    <div id="product_image"><label for="image_file">Imagem</label>
                         <div>
                             <div id="image-preview"><span>Prévia</span><img id="preview-image" alt="Prévia do produto" hidden></div>
-                            <div id="image_text"><input type="file" name="image_file" id="image_file"><label for="image_file">Imagem do seu computador</label><input type="text" name="image_url" id="image_url" placeholder="Imagem por url da web"></div>
+                            <div id="image_text"><input type="file" name="image_file" id="image_file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"><label for="image_file">Selecionar imagem</label><span id="image-file-name">JPEG, PNG ou WebP · até 10 MB</span><label for="image-fit">Ajuste da imagem</label><select id="image-fit" name="imageFit"><option value="COVER">Cobrir bordas</option><option value="CONTAIN">Mostrar imagem inteira</option><option value="FILL">Esticar imagem</option></select></div>
                         </div>
                     </div>
                     <fieldset id="product_status">
@@ -84,7 +84,7 @@
                         <div><input type="radio" id="status_active" name="status" value="active" checked><label for="status_active">Ativo</label><input type="radio" id="status_inactive" name="status" value="inactive"><label for="status_inactive">Inativo</label></div>
                     </fieldset>
                     <div><label for="size-prices">Tamanhos e preços</label>
-                        <p>Ative os tamanhos disponíveis e defina o preço de cada um.</p>
+                        <p>Selecione os tamanhos disponíveis e informe o preço de cada um.</p>
                     </div>
                     <div id="size-prices" aria-label="Tamanhos e preços"></div><button type="submit" id="save-product">Adicionar produto</button>
                     <p id="product-form-error" role="alert" hidden></p>

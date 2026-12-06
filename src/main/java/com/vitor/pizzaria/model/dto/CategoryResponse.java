@@ -10,7 +10,9 @@ public record CategoryResponse(
         List<ProductResponse> products,
         String name,
         String description,
+        String imageUrl,
         // String image,
-        int sort_order
+        int sort_order,
+        boolean active
 ) {
 }

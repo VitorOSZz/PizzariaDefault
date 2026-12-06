@@ -1,3 +1,5 @@
+import { renderSettingsPage } from "./settings.js";
+
 document.addEventListener("DOMContentLoaded", () => {
     const productsButton = document.getElementById("products-page-button");
     const settingsButton = document.getElementById("settings-page-button");
@@ -9,9 +11,12 @@ document.addEventListener("DOMContentLoaded", () => {
         activeButton.classList.add("active");
     }
 
-    productsButton.addEventListener("click", () => showPage("products", productsButton));
+    productsButton.addEventListener("click", () => {
+        showPage("products", productsButton);
+        window.dispatchEvent(new Event("admin-catalog-refresh"));
+    });
     settingsButton.addEventListener("click", () => {
-        if (typeof renderSettingsPage === "function") renderSettingsPage();
+        renderSettingsPage();
         showPage("settings", settingsButton);
     });
 });

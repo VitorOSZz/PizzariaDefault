@@ -13,6 +13,8 @@ public record SizeResponse(
         // String description,
         String imageUrl,
         ImageFitType imageFit,
-        int sort_order
+        int sort_order,
+        int maxFlavors,
+        boolean active
 ) {
 }

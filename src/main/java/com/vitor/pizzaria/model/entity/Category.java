@@ -23,6 +23,9 @@ public class Category {
     @Column(name = "description", nullable = true)
     private String description;
 
+    @Column(name = "image_url", length = 2048)
+    private String imageUrl;
+
     @ColumnDefault("0")
     @Column(name = "sort_order", nullable = false)
     private Integer sortOrder;
@@ -46,6 +49,14 @@ public class Category {
         return id;
     }
 
+    public UUID getRestaurantId() {
+        return restaurantId;
+    }
+
+    public void setRestaurantId(UUID restaurantId) {
+        this.restaurantId = restaurantId;
+    }
+
     public void setId(UUID id) {
         this.id = id;
     }
@@ -64,6 +75,14 @@ public class Category {
 
     public void setDescription(String description) {
         this.description = description;
+    }
+
+    public String getImageUrl() {
+        return imageUrl;
+    }
+
+    public void setImageUrl(String imageUrl) {
+        this.imageUrl = imageUrl;
     }
 
     public Integer getSortOrder() {

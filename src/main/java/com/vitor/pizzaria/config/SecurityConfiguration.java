@@ -137,7 +137,7 @@ class SecurityConfiguration {
                                         "frame-ancestors 'none'; " +
                                         "form-action 'self'; " +
                                         "script-src 'self'; " +
-                                        "img-src 'self' https://dicotbzyonknofyzyuxv.supabase.co https://picsum.photos https://fastly.picsum.photos; " +
+                                        "img-src 'self' blob: https://dicotbzyonknofyzyuxv.supabase.co https://picsum.photos https://fastly.picsum.photos; " +
                                         "style-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com; " +
                                         "font-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com; "
                         ))

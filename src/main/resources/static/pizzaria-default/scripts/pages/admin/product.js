@@ -7,10 +7,11 @@ const form = document.querySelector("#product form");
 const dialog = document.getElementById("product");
 const nameInput = document.getElementById("name");
 const descriptionInput = document.getElementById("desc");
-const imageUrlInput = document.getElementById("image_url");
 const imageFileInput = document.getElementById("image_file");
 const previewImage = document.getElementById("preview-image");
 const previewLabel = document.querySelector("#image-preview span");
+const imageFileName = document.getElementById("image-file-name");
+const imageFitSelect = document.getElementById("image-fit");
 const sizePrices = document.getElementById("size-prices");
 const saveButton = document.getElementById("save-product");
 const errorMessage = document.getElementById("product-form-error");
@@ -18,6 +19,7 @@ const errorMessage = document.getElementById("product-form-error");
 let catalog = [];
 let productPageInitialized = false;
 let editingProductId = null;
+let existingImageUrl = "";
 
 function escapeHtml(value) {
     return String(value ?? "").replace(/[&<>\'"]/g, character => ({
@@ -48,7 +50,7 @@ function getCatalogProducts() {
 function renderSizeNavigation() {
     const nav = document.querySelector("#table-and-nav > nav");
     const sizeEntries = new Map();
-    catalog.forEach(category => (category.sizes || []).forEach(size => {
+    catalog.forEach(category => (category.sizes || []).filter(size => size.active).forEach(size => {
         const id = String(size.id);
         if (!sizeEntries.has(id)) sizeEntries.set(id, { id, name: size.name, categories: new Set() });
         sizeEntries.get(id).categories.add(category.name);
@@ -109,8 +111,8 @@ function renderCatalogTable(sizeId = "all") {
         const row = document.createElement("tr");
         row.innerHTML = `<td><div class="product-name"><div class="product-text"><h4>${escapeHtml(product.name)}</h4><p>${escapeHtml(product.description)}</p></div></div></td>
             <td class="price">${price}</td><td><span class="status ${product.active ? "active" : "inactive"}">${product.active ? "Ativo" : "Inativo"}</span></td>
-            <td><div class="product-options"><button type="button" class="edit" data-edit-id="${escapeHtml(product.id)}" aria-label="Editar ${escapeHtml(product.name)}"><img src="/${tenantSlug}/api/images/icons/edit.svg" alt=""></button>
-            <button type="button" class="delete" data-delete-id="${escapeHtml(product.id)}" aria-label="Excluir ${escapeHtml(product.name)}"><img src="/${tenantSlug}/api/images/icons/delete.svg" alt=""></button></div></td>`;
+            <td><div class="product-options"><button type="button" class="edit" data-edit-id="${escapeHtml(product.id)}" aria-label="Editar ${escapeHtml(product.name)}"><img src="/${tenantSlug}/api/images/icons-edit.svg" alt=""></button>
+            <button type="button" class="delete" data-delete-id="${escapeHtml(product.id)}" aria-label="Excluir ${escapeHtml(product.name)}"><img src="/${tenantSlug}/api/images/icons-delete.svg" alt=""></button></div></td>`;
         row.querySelector(".product-name").prepend(image);
         return row;
     });
@@ -147,7 +149,7 @@ async function loadProductsFromBackend() {
 function renderSizePrices(categoryId, existingPrices = []) {
     const selected = new Map(existingPrices.map(price => [String(price.sizeId), price.priceCents]));
     const category = catalog.find(item => String(item.id) === String(categoryId));
-    const sizes = category?.sizes || [];
+    const sizes = (category?.sizes || []).filter(size => size.active);
     sizePrices.replaceChildren(...sizes.map(size => {
         const row = document.createElement("div");
         row.className = "size-price-row";
@@ -163,6 +165,7 @@ function renderSizePrices(categoryId, existingPrices = []) {
 
 function setPreview(url) {
     const requestedUrl = String(url || "").trim();
+    previewImage.dataset.requestedUrl = requestedUrl;
     previewImage.onerror = null;
     if (!url) {
         previewImage.hidden = true;
@@ -172,12 +175,13 @@ function setPreview(url) {
     }
     previewImage.hidden = false;
     previewLabel.hidden = true;
+    previewImage.style.objectFit = imageFitSelect.value.toLowerCase();
     previewImage.onerror = () => { previewImage.hidden = true; previewLabel.hidden = false; };
     getStoredImageUrl(requestedUrl).then(resolved => {
-        if (imageUrlInput.value.trim() !== requestedUrl) return;
+        if (previewImage.dataset.requestedUrl !== requestedUrl) return;
         previewImage.src = resolved;
     }).catch(() => {
-        if (imageUrlInput.value.trim() === requestedUrl) {
+        if (previewImage.dataset.requestedUrl === requestedUrl) {
             previewImage.hidden = true;
             previewLabel.hidden = false;
         }
@@ -189,15 +193,17 @@ function openProductDialog(product = null) {
     form.reset();
     errorMessage.hidden = true;
     imageFileInput.value = "";
+    existingImageUrl = product?.imageUrl || "";
+    imageFileName.textContent = "JPEG, PNG ou WebP · até 10 MB";
+    imageFitSelect.value = product?.imageFit || "COVER";
     document.querySelector("#product_header h1").textContent = product ? "Editar produto" : "Adicionar produto";
     document.querySelector("#product_header p").textContent = product ? "Atualize os dados do produto" : "Preencha os dados do novo produto";
     saveButton.textContent = product ? "Salvar alterações" : "Adicionar produto";
     nameInput.value = product?.name || "";
     descriptionInput.value = product?.description || "";
-    imageUrlInput.value = product?.imageUrl || "";
     document.getElementById(product?.active === false ? "status_inactive" : "status_active").checked = true;
     const categorySelect = document.getElementById("product-category");
-    categorySelect.replaceChildren(...catalog.map(category => {
+    categorySelect.replaceChildren(...catalog.filter(category => category.active || String(category.id) === String(product?.categoryId)).map(category => {
         const option = document.createElement("option");
         option.value = category.id;
         option.textContent = category.name;
@@ -213,9 +219,21 @@ function openProductDialog(product = null) {
 }
 
 async function uploadImage(file) {
-    const url = imageUrlInput.value.trim();
-    if (url) return url;
-    throw new Error("O envio de arquivos ainda não está configurado. Informe uma URL de imagem.");
+    const csrfToken = document.querySelector('meta[name="_csrf"]')?.content;
+    const csrfHeader = document.querySelector('meta[name="_csrf_header"]')?.content;
+    const headers = { Accept: "application/json" };
+    if (csrfToken && csrfHeader) headers[csrfHeader] = csrfToken;
+    const response = await fetch(`${API}/admin/images`, {
+        method: "POST",
+        headers,
+        body: (() => { const data = new FormData(); data.append("file", file); return data; })()
+    });
+    if (!response.ok) {
+        let message = `Falha no envio da imagem (${response.status}).`;
+        try { const body = await response.json(); message = body.detail || body.message || message; } catch { }
+        throw new Error(message);
+    }
+    return (await response.json()).imageUrl;
 }
 
 async function submitProduct(event) {
@@ -223,10 +241,7 @@ async function submitProduct(event) {
     errorMessage.hidden = true;
     saveButton.disabled = true;
     try {
-        let imageUrl = imageUrlInput.value.trim();
-        if (editingProductId && !imageUrl && !imageFileInput.files[0]) {
-            imageUrl = getCatalogProducts().find(item => String(item.id) === String(editingProductId))?.imageUrl || "";
-        }
+        let imageUrl = existingImageUrl;
         if (imageFileInput.files[0]) imageUrl = await uploadImage(imageFileInput.files[0]);
         const prices = [...sizePrices.querySelectorAll(".size-price-row")].flatMap(row => {
             const checkbox = row.querySelector("input[type=checkbox]");
@@ -242,6 +257,7 @@ async function submitProduct(event) {
             name: nameInput.value.trim(),
             description: descriptionInput.value.trim(),
             imageUrl,
+            imageFit: imageFitSelect.value,
             active: document.getElementById("status_active").checked,
             prices
         };
@@ -266,15 +282,53 @@ function initializeProductPage() {
     document.getElementById("add-product-button").addEventListener("click", () => openProductDialog());
     document.getElementById("product-category").addEventListener("change", event => renderSizePrices(event.target.value));
     form.addEventListener("submit", submitProduct);
-    imageUrlInput.addEventListener("input", () => { imageFileInput.value = ""; setPreview(imageUrlInput.value.trim()); });
+    dialog.addEventListener("click", event => {
+        if (event.target === dialog) dialog.close();
+    });
+    window.addEventListener("admin-catalog-refresh", () => {
+        loadProductsFromBackend().catch(error => console.error("Não foi possível atualizar o catálogo administrativo.", error));
+    });
     imageFileInput.addEventListener("change", () => {
         const file = imageFileInput.files[0];
         if (file) {
-            imageUrlInput.value = "";
+            if (!file.type.match(/^image\/(jpeg|png|webp)$/) && !/\.(jpe?g|png|webp)$/i.test(file.name)) {
+                imageFileInput.value = "";
+                errorMessage.textContent = "Selecione uma imagem JPEG, PNG ou WebP.";
+                errorMessage.hidden = false;
+                return;
+            }
+            if (file.size > 10 * 1024 * 1024) {
+                imageFileInput.value = "";
+                errorMessage.textContent = "A imagem deve ter no máximo 10 MB.";
+                errorMessage.hidden = false;
+                return;
+            }
+            errorMessage.hidden = true;
+            imageFileName.textContent = file.name;
             const localUrl = URL.createObjectURL(file);
-            setPreview(localUrl);
-            previewImage.addEventListener("load", () => URL.revokeObjectURL(localUrl), { once: true });
+            previewImage.dataset.requestedUrl = localUrl;
+            previewImage.onerror = null;
+            previewImage.onload = () => {
+                URL.revokeObjectURL(localUrl);
+                previewImage.onload = null;
+            };
+            previewImage.onerror = () => {
+                URL.revokeObjectURL(localUrl);
+                previewImage.hidden = true;
+                previewLabel.hidden = false;
+                errorMessage.textContent = "Não foi possível exibir a prévia deste arquivo.";
+                errorMessage.hidden = false;
+            };
+            previewImage.hidden = false;
+            previewImage.style.objectFit = imageFitSelect.value.toLowerCase();
+            previewLabel.hidden = true;
+            previewImage.src = localUrl;
+        } else {
+            imageFileName.textContent = "JPEG, PNG ou WebP · até 10 MB";
         }
+    });
+    imageFitSelect.addEventListener("change", () => {
+        previewImage.style.objectFit = imageFitSelect.value.toLowerCase();
     });
     loadProductsFromBackend().catch(error => {
         console.error("Não foi possível carregar o catálogo.", error);

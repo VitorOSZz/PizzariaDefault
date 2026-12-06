@@ -243,6 +243,15 @@ main h3 {
     margin-bottom: 5px;
 }
 
+.catalog-category-image {
+    display: block;
+    width: min(100%, 760px);
+    max-height: 220px;
+    margin: 12px auto;
+    border-radius: 10px;
+    object-fit: cover;
+}
+
 .card div {
     display: grid;
     align-content: space-around;

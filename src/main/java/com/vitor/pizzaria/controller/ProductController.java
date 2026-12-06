@@ -11,6 +11,9 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.http.HttpStatus;
 import java.util.Map;
 import java.util.UUID;
@@ -22,8 +25,10 @@ import java.util.List;
 class ProductController {
 
     private final ProductService productService;
-    ProductController(ProductService productService) {
+    private final com.vitor.pizzaria.service.ImageService imageService;
+    ProductController(ProductService productService, com.vitor.pizzaria.service.ImageService imageService) {
         this.productService = productService;
+        this.imageService = imageService;
     }
 
     @GetMapping("/catalog")
@@ -34,6 +39,14 @@ class ProductController {
     @GetMapping("/admin/catalog")
     public List<CategoryResponse> getAdminCatalog() {
         return productService.getAdminCatalog();
+    }
+
+    @PostMapping(value = "/admin/images", consumes = "multipart/form-data")
+    public ResponseEntity<?> uploadImage(@RequestParam("file") MultipartFile file) throws java.io.IOException {
+        if (file.isEmpty() || file.getSize() > 10L * 1024 * 1024) {
+            throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST, "Envie uma imagem válida de até 10 MB.");
+        }
+        return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("imageUrl", imageService.upload(file.getBytes())));
     }
 
     @PostMapping("/admin/products")

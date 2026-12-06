@@ -62,32 +62,7 @@ function createImage(
 }
 
 function getMaxProducts(size) {
-    /*
-     * This rule is temporary.
-     *
-     * Flavor limits belong to the catalog/domain and should eventually
-     * be provided by the backend as part of the Size response.
-     */
-    if (Number.isInteger(size.maxFlavors)) {
-        return size.maxFlavors;
-    }
-
-    const sizeName =
-        size.name.toLowerCase();
-
-    if (sizeName.includes("napoletana")) {
-        return 1;
-    }
-
-    if (
-        currentSelection.category.name
-            .toLowerCase()
-            .includes("pizzas")
-    ) {
-        return 2;
-    }
-
-    return 1;
+    return Math.max(1, Number(size.maxFlavors) || 1);
 }
 
 function updateCheckboxes() {
@@ -439,17 +414,22 @@ function handleCatalogClick(event) {
 }
 
 function handleBestSellerClick(event) {
-    const drinkButton = event.target.closest(
-        ".card[data-best-seller-product-id]"
+    const bestSellerButton = event.target.closest(
+        ".card[data-size-id], .card[data-best-seller-product-id]"
     );
 
-    if (!drinkButton) {
+    if (!bestSellerButton) {
+        return;
+    }
+
+    if (bestSellerButton.dataset.sizeId) {
+        openProductModal(bestSellerButton.dataset.sizeId);
         return;
     }
 
     openBestSellerDrink(
-        drinkButton.dataset.bestSellerProductId,
-        drinkButton.dataset.categoryId
+        bestSellerButton.dataset.bestSellerProductId,
+        bestSellerButton.dataset.categoryId
     );
 }
 

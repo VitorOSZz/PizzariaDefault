@@ -32,6 +32,9 @@ public class Size {
     @Column(name = "sort_order", nullable = false)
     private Integer sortOrder;
 
+    @Column(name = "max_flavors", nullable = false)
+    private Integer maxFlavors;
+
     @NotNull
     @ColumnDefault("true")
     @Column(name = "active", nullable = false)
@@ -97,6 +100,14 @@ public class Size {
 
     public void setSortOrder(Integer sortOrder) {
         this.sortOrder = sortOrder;
+    }
+
+    public Integer getMaxFlavors() {
+        return maxFlavors;
+    }
+
+    public void setMaxFlavors(Integer maxFlavors) {
+        this.maxFlavors = maxFlavors;
     }
 
     public Boolean getActive() {
