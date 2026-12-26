@@ -32,7 +32,11 @@ build/
 !**/src/test/**/build/
 
 ### VS Code
-
 .vscode/
+
+### Environment variables
 .env
+.env.docker
+
 upgrades.md
+*.backup
