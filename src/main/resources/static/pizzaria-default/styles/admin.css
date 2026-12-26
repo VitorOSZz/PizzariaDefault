@@ -762,6 +762,10 @@ main table {
 .settings-delete-action {
     color: #a84040;
 }
+.settings-item-action.settings-delete-action:hover,
+.settings-item-action.settings-delete-action:focus-visible {
+    border-color: var(--admin-red);
+}
 
 .settings-editor-backdrop:not([hidden]) {
     position: fixed;
@@ -808,7 +812,38 @@ main table {
 }
 
 .settings-editor-form>label { display: grid; gap: 6px; color: var(--admin-text); font-size: 13px; font-weight: 600; }
-.settings-editor-form input[type="number"] { width: 100%; min-height: 40px; padding: 8px 10px; box-sizing: border-box; border: 1px solid var(--admin-border); border-radius: 6px; background: var(--admin-surface); color: var(--admin-text); }
+.settings-editor-form .settings-category-active-control { justify-items: center; gap: 8px; text-align: center; }
+.settings-category-active-toggle {
+    display: inline-grid;
+    place-items: center;
+    width: 100%;
+    min-height: 36px;
+    padding: 7px 10px;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    background: var(--admin-background-2);
+    color: var(--admin-text-secondary);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 400;
+    cursor: pointer;
+    transition: background-color .2s ease, border-color .2s ease, color .2s ease;
+}
+.settings-category-active-toggle.is-active { border-color: var(--dialog-green, #527b61); color: var(--dialog-green, #527b61); }
+.settings-category-active-toggle.is-inactive { border-color: var(--admin-red); color: #a84040; }
+.settings-category-active-toggle.is-active:hover { background: rgba(82, 123, 97, .12); }
+.settings-category-active-toggle.is-inactive:hover { background: rgba(168, 64, 64, .1); }
+.settings-category-active-toggle:focus-visible { outline: 2px solid var(--admin-red); outline-offset: 2px; }
+.settings-editor-skeleton { display: block; position: relative; overflow: hidden; border-radius: 6px; background: var(--admin-background-2); }
+.settings-editor-skeleton::after,
+.settings-editor-skeleton-form span::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .48), transparent); animation: settings-editor-shimmer 1.35s infinite; }
+.settings-editor-skeleton-caption { width: 100px; height: 13px; }
+.settings-editor-skeleton-title { width: 190px; height: 24px; margin-top: 7px; }
+.settings-editor-skeleton-close { width: 34px; height: 34px; }
+.settings-editor-skeleton-form { display: grid; gap: 24px; padding-top: 24px; }
+.settings-editor-skeleton-form span { position: relative; overflow: hidden; height: 58px; border-radius: 6px; background: linear-gradient(to bottom, var(--admin-background-2) 0 14px, transparent 14px 20px, var(--admin-background-2) 20px 100%); }
+@keyframes settings-editor-shimmer { to { transform: translateX(100%); } }
+.settings-editor-form input[type="number"], .settings-editor-form input[type="text"] { width: 100%; min-height: 40px; padding: 8px 10px; box-sizing: border-box; border: 1px solid var(--admin-border); border-radius: 6px; background: var(--admin-surface); color: var(--admin-text); }
 .settings-editor-form select {
     width: 100%;
     min-height: 44px;
@@ -889,6 +924,21 @@ main table {
     cursor: pointer;
     transition: color .3s ease, background-color .3s ease, border-color .3s ease,
         box-shadow .3s ease, transform .3s ease;
+}
+.settings-category-heading button.settings-item-status,
+.settings-size-title button.settings-item-status {
+    font: inherit;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    cursor: pointer;
+}
+.settings-category-heading button.settings-item-status:hover,
+.settings-size-title button.settings-item-status:hover { opacity: 0.75; }
+.settings-item-status:disabled {
+    cursor: wait;
+    opacity: 0.65;
 }
 
 .settings-item-action:hover { }

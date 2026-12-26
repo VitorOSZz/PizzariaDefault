@@ -37,36 +37,41 @@ async function request(url, options = {}) {
 
 function renderCategoryOptions(categories) {
     const select = document.getElementById("settings-category");
-    const activeCategories = categories.filter(category => category.active);
+    const activeCategories = [...categories].sort(compareCategoryOrder).filter(category => category.active);
     select.replaceChildren(new Option("Selecione a categoria", ""), ...activeCategories.map(category =>
         new Option(category.name, category.id)
     ));
 }
 
+function compareCategoryOrder(first, second) {
+    const orderDifference = Number(first.sortOrder ?? 0) - Number(second.sortOrder ?? 0);
+    return orderDifference || String(first.name).localeCompare(String(second.name), "pt-BR", { sensitivity: "base" });
+}
+
 function renderCatalogSettings(settings) {
     const list = document.getElementById("settings-categories");
-    if (!settings.categories.length) {
+    const categories = [...settings.categories].sort(compareCategoryOrder);
+    if (!categories.length) {
         list.innerHTML = '<p class="settings-empty">Nenhuma categoria cadastrada.</p>';
         return;
     }
 
-    list.innerHTML = settings.categories.map(category => `<article class="settings-category-card">
+    list.innerHTML = categories.map(category => `<article class="settings-category-card">
         <div class="settings-category-heading">
             <h3>${escapeHtml(category.name)}</h3>
-            <span class="settings-item-status ${category.active ? "active" : "inactive"}">${category.active ? "Ativa" : "Desativada"}</span>
-            <button type="button" class="settings-item-action settings-delete-action" data-delete-category="${escapeHtml(category.id)}">Excluir categoria</button>
+            <button type="button" class="settings-item-action" data-edit-category="${escapeHtml(category.id)}">Editar categoria</button>
         </div>
         ${category.sizes.length ? `<div class="settings-size-list">${category.sizes.map(size => `<article class="settings-size-card">
             <div class="settings-size-preview" data-size-preview="${escapeHtml(size.id)}"></div>
             <div class="settings-size-details">
-                <div class="settings-size-title"><h4>${escapeHtml(size.name)}</h4><span class="settings-item-status ${size.active ? "active" : "inactive"}">${size.active ? "Ativo" : "Desativado"}</span></div>
+                <div class="settings-size-title"><h4>${escapeHtml(size.name)}</h4><button type="button" class="settings-item-status ${size.active ? "active" : "inactive"}" data-toggle-size="${escapeHtml(size.id)}" aria-pressed="${size.active}" aria-label="${size.active ? "Desativar" : "Ativar"} tamanho ${escapeHtml(size.name)}">${size.active ? "Ativo" : "Desativado"}</button></div>
                 <p class="settings-size-summary">Até ${escapeHtml(size.maxFlavors ?? 1)} ${Number(size.maxFlavors ?? 1) === 1 ? "sabor" : "sabores"} <span>·</span> Ordem ${escapeHtml(size.sortOrder ?? 0)}</p>
                 <div class="settings-size-actions"><button type="button" class="settings-item-action" data-edit-size="${escapeHtml(size.id)}">Editar</button><button type="button" class="settings-item-action settings-delete-action" data-delete-size="${escapeHtml(size.id)}">Excluir</button></div>
             </div>
         </article>`).join("")}</div>` : '<p class="settings-empty">Sem tamanhos cadastrados.</p>'}
     </article>`).join("");
 
-    settings.categories.forEach(category => category.sizes.forEach(size => {
+    categories.forEach(category => category.sizes.forEach(size => {
         const preview = list.querySelector(`[data-size-preview="${CSS.escape(String(size.id))}"]`);
         if (preview && size.imageUrl) preview.appendChild(createStoredImage(size.imageUrl, `Imagem de ${size.name}`, "cover"));
         else if (preview) preview.innerHTML = '<span class="settings-size-image-placeholder">Sem imagem</span>';
@@ -161,9 +166,26 @@ export function renderSettingsPage() {
     if (!page.dataset.settingsActionsBound) {
         page.dataset.settingsActionsBound = "true";
         page.addEventListener("click", async event => {
-            const button = event.target.closest("button[data-edit-size], button[data-delete-size], button[data-delete-category]");
+            const button = event.target.closest("button[data-edit-category], button[data-edit-size], button[data-delete-size], button[data-delete-category], button[data-toggle-category], button[data-toggle-size]");
             if (!button) return;
+            if (button.dataset.editCategory) { openCategoryEditor(button.dataset.editCategory); return; }
             if (button.dataset.editSize) { openSizeEditor(button.dataset.editSize); return; }
+            if (button.dataset.toggleCategory || button.dataset.toggleSize) {
+                const isCategoryToggle = Boolean(button.dataset.toggleCategory);
+                const id = isCategoryToggle ? button.dataset.toggleCategory : button.dataset.toggleSize;
+                const kind = isCategoryToggle ? "categories" : "sizes";
+                const isActive = button.getAttribute("aria-pressed") === "true";
+                button.disabled = true;
+                try {
+                    await request(`${SETTINGS_ENDPOINT}/${kind}/${encodeURIComponent(id)}/${isActive ? "deactivate" : "reactivate"}`, { method: "PUT" });
+                    await loadCatalogSettings(`${isCategoryToggle ? "Categoria" : "Tamanho"} ${isActive ? "desativado" : "ativado"}.`);
+                    window.dispatchEvent(new Event("admin-catalog-refresh"));
+                } catch (error) {
+                    document.getElementById("settings-status").textContent = error.message || "Não foi possível alterar o status.";
+                    button.disabled = false;
+                }
+                return;
+            }
             const isCategory = Boolean(button.dataset.deleteCategory);
             const itemName = isCategory ? button.closest(".settings-category-card").querySelector("h3").textContent : button.closest(".settings-size-card").querySelector("h4").textContent;
             if (!window.confirm(`Excluir ${isCategory ? "a categoria" : "o tamanho"} ${itemName}?`)) return;
@@ -206,6 +228,34 @@ async function openSizeEditor(sizeId) {
     editor.setAttribute("aria-hidden", "false");
     backdrop.hidden = false;
     editor.querySelector(".settings-editor-close").addEventListener("click", closeSizeEditor);
+    editor.querySelector("[data-editor-toggle-size]").addEventListener("click", async event => {
+        const button = event.currentTarget;
+        const active = button.getAttribute("aria-pressed") === "true";
+        button.disabled = true;
+        try {
+            await request(`${SETTINGS_ENDPOINT}/sizes/${encodeURIComponent(size.id)}/${active ? "deactivate" : "reactivate"}`, { method: "PUT" });
+            closeSizeEditor();
+            await loadCatalogSettings(`Tamanho ${active ? "desativado" : "ativado"}.`);
+            window.dispatchEvent(new Event("admin-catalog-refresh"));
+        } catch (error) {
+            document.getElementById("settings-status").textContent = error.message || "Não foi possível alterar o status.";
+            button.disabled = false;
+        }
+    });
+    editor.querySelector("[data-editor-delete-size]").addEventListener("click", async event => {
+        if (!window.confirm(`Excluir o tamanho ${size.name}?`)) return;
+        const button = event.currentTarget;
+        button.disabled = true;
+        try {
+            await request(`${SETTINGS_ENDPOINT}/sizes/${encodeURIComponent(size.id)}`, { method: "DELETE" });
+            closeSizeEditor();
+            await loadCatalogSettings("Tamanho excluído.");
+            window.dispatchEvent(new Event("admin-catalog-refresh"));
+        } catch (error) {
+            document.getElementById("settings-status").textContent = error.message || "Não foi possível excluir o tamanho.";
+            button.disabled = false;
+        }
+    });
     editor.querySelector("#settings-editor-image").addEventListener("change", async event => {
         const file = event.target.files[0];
         if (!file) return;
@@ -232,6 +282,73 @@ async function openSizeEditor(sizeId) {
             await loadCatalogSettings("Tamanho atualizado.");
             window.dispatchEvent(new Event("admin-catalog-refresh"));
         } catch (error) { document.getElementById("settings-status").textContent = error.message || "Não foi possível salvar o tamanho."; }
+    });
+}
+
+async function openCategoryEditor(categoryId) {
+    const editor = document.getElementById("settings-size-editor");
+    const backdrop = document.getElementById("settings-editor-backdrop");
+    editor.innerHTML = `<header class="settings-editor-header"><div><span class="settings-editor-skeleton settings-editor-skeleton-caption"></span><span class="settings-editor-skeleton settings-editor-skeleton-title"></span></div><span class="settings-editor-skeleton settings-editor-skeleton-close"></span></header><div class="settings-editor-skeleton-form"><span></span><span></span><span></span><span></span></div>`;
+    editor.classList.add("open");
+    editor.setAttribute("aria-hidden", "false");
+    backdrop.hidden = false;
+    let settings;
+    try {
+        settings = await request(SETTINGS_ENDPOINT);
+    } catch (error) {
+        closeSizeEditor();
+        document.getElementById("settings-status").textContent = error.message || "Não foi possível carregar a categoria.";
+        return;
+    }
+    const category = settings.categories.find(item => String(item.id) === String(categoryId));
+    if (!category) { closeSizeEditor(); return; }
+    editor.innerHTML = `<header class="settings-editor-header"><div><span>Editar categoria</span><h3>${escapeHtml(category.name)}</h3></div><button type="button" class="settings-editor-close" aria-label="Fechar">×</button></header>
+        <form class="settings-editor-form">
+            <label>Nome<input name="name" type="text" maxlength="50" value="${escapeHtml(category.name)}" required></label>
+            <label>Ordem de exibição<input name="sortOrder" type="number" step="1" value="${escapeHtml(category.sortOrder ?? 0)}" required></label>
+            <label class="settings-category-active-control"><span>Status da categoria</span><button type="button" class="settings-category-active-toggle ${category.active ? "is-active" : "is-inactive"}" data-editor-toggle-category aria-pressed="${category.active}"><span class="settings-category-active-indicator"></span><span data-status-label>${category.active ? "Ativa" : "Desativada"}</span></button></label>
+            <button type="button" class="settings-item-action settings-delete-action" data-editor-delete-category>Excluir categoria</button>
+            <button type="submit" class="settings-add">Salvar alterações</button>
+        </form>`;
+    editor.classList.add("open");
+    editor.setAttribute("aria-hidden", "false");
+    backdrop.hidden = false;
+    editor.querySelector(".settings-editor-close").addEventListener("click", closeSizeEditor);
+    editor.querySelector("[data-editor-toggle-category]").addEventListener("click", event => {
+        const button = event.currentTarget;
+        const active = button.getAttribute("aria-pressed") !== "true";
+        button.setAttribute("aria-pressed", String(active));
+        button.classList.toggle("is-active", active);
+        button.classList.toggle("is-inactive", !active);
+        button.querySelector("[data-status-label]").textContent = active ? "Ativa" : "Desativada";
+    });
+    editor.querySelector("[data-editor-delete-category]").addEventListener("click", async event => {
+        if (!window.confirm(`Excluir a categoria ${category.name}?`)) return;
+        const button = event.currentTarget;
+        button.disabled = true;
+        try {
+            await request(`${SETTINGS_ENDPOINT}/categories/${encodeURIComponent(category.id)}`, { method: "DELETE" });
+            closeSizeEditor();
+            await loadCatalogSettings("Categoria excluída.");
+            window.dispatchEvent(new Event("admin-catalog-refresh"));
+        } catch (error) {
+            document.getElementById("settings-status").textContent = error.message || "Não foi possível excluir a categoria.";
+            button.disabled = false;
+        }
+    });
+    editor.querySelector("form").addEventListener("submit", async event => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const name = form.elements.name.value.trim();
+        const sortOrder = Number(form.elements.sortOrder.value);
+        const active = editor.querySelector("[data-editor-toggle-category]").getAttribute("aria-pressed") === "true";
+        if (!name || name.length > 50 || !Number.isInteger(sortOrder)) return;
+        try {
+            await request(`${SETTINGS_ENDPOINT}/categories/${encodeURIComponent(category.id)}`, { method: "PUT", body: JSON.stringify({ name, sortOrder, active }) });
+            closeSizeEditor();
+            await loadCatalogSettings("Categoria atualizada.");
+            window.dispatchEvent(new Event("admin-catalog-refresh"));
+        } catch (error) { document.getElementById("settings-status").textContent = error.message || "Não foi possível salvar a categoria."; }
     });
 }
 

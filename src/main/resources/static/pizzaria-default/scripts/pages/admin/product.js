@@ -50,7 +50,7 @@ function getCatalogProducts() {
 function renderSizeNavigation() {
     const nav = document.querySelector("#table-and-nav > nav");
     const sizeEntries = new Map();
-    catalog.forEach(category => (category.sizes || []).filter(size => size.active).forEach(size => {
+    catalog.forEach(category => (category.sizes || []).forEach(size => {
         const id = String(size.id);
         if (!sizeEntries.has(id)) sizeEntries.set(id, { id, name: size.name, categories: new Set() });
         sizeEntries.get(id).categories.add(category.name);
@@ -149,7 +149,7 @@ async function loadProductsFromBackend() {
 function renderSizePrices(categoryId, existingPrices = []) {
     const selected = new Map(existingPrices.map(price => [String(price.sizeId), price.priceCents]));
     const category = catalog.find(item => String(item.id) === String(categoryId));
-    const sizes = (category?.sizes || []).filter(size => size.active);
+    const sizes = (category?.sizes || []).filter(size => size.active || selected.has(String(size.id)));
     sizePrices.replaceChildren(...sizes.map(size => {
         const row = document.createElement("div");
         row.className = "size-price-row";
@@ -244,6 +244,7 @@ async function submitProduct(event) {
         let imageUrl = existingImageUrl;
         if (imageFileInput.files[0]) imageUrl = await uploadImage(imageFileInput.files[0]);
         const prices = [...sizePrices.querySelectorAll(".size-price-row")].flatMap(row => {
+            console.log(row);
             const checkbox = row.querySelector("input[type=checkbox]");
             if (!checkbox.checked) return [];
             const raw = row.querySelector("input[type=number]").value;

@@ -71,6 +71,28 @@ class ImageOptimizationServiceTest {
         assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> service.optimize("not an image".getBytes()));
     }
 
+    @Test
+    void rejectsCorruptAndUnsupportedImages() throws Exception {
+        byte[] corruptPng = new byte[]{(byte) 0x89, 'P', 'N', 'G', 1, 2, 3};
+        BufferedImage image = new BufferedImage(10, 10, BufferedImage.TYPE_INT_RGB);
+        assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> service.optimize(corruptPng));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> service.optimize(encode(image, "gif")));
+    }
+
+    @Test
+    void rejectsFilesAboveByteAndPixelLimits() throws Exception {
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> service.optimize(new byte[10 * 1024 * 1024 + 1]));
+        BufferedImage tooWide = new BufferedImage(8_001, 1, BufferedImage.TYPE_INT_RGB);
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> service.optimize(encode(tooWide, "png")));
+    }
+
+    @Test
+    void usesConfiguredWebpQuality() {
+        assertEquals(0.75f, ImageOptimizationService.WEBP_QUALITY);
+    }
+
     private static byte[] encode(BufferedImage image, String format) throws Exception {
         if (!format.equals("webp")) {
             ByteArrayOutputStream output = new ByteArrayOutputStream();

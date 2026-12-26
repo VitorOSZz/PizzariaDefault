@@ -5,7 +5,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.stereotype.Component;
-import org.springframework.stereotype.Service;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
@@ -14,8 +13,8 @@ import java.util.UUID;
 @Component
 class TenantFilter extends OncePerRequestFilter {
 
-    TenantRegistry tenantRegistry;
-    TenantContext tenantContext;
+    private final TenantRegistry tenantRegistry;
+    private final TenantContext tenantContext;
 
     public TenantFilter(TenantRegistry tenantRegistry, TenantContext tenantContext) {
         this.tenantRegistry = tenantRegistry;
@@ -29,19 +28,19 @@ class TenantFilter extends OncePerRequestFilter {
             FilterChain filterChain) throws ServletException, IOException {
 
         String path = request.getRequestURI();
-        if (path.equals("/")) {
-            filterChain.doFilter(request, response);
-            return;
-        }
-
-        String slug = path.split("/")[1];
-        System.out.println(request.getRequestURI() + " - Slug: " + slug);
-        tenantContext.setTenantSlug(slug);
-
-        UUID tenantId = tenantRegistry.getRestaurantId(slug);
-        tenantContext.setTenantId(tenantId);
-
+        String[] pathParts = path.split("/", 3);
+        String slug = pathParts.length > 1 ? pathParts[1] : "";
         try {
+            if (slug.isBlank()) {
+                filterChain.doFilter(request, response);
+                return;
+            }
+            UUID tenantId = tenantRegistry.getRestaurantId(slug);
+            if (tenantId == null) {
+                filterChain.doFilter(request, response);
+                return;
+            }
+            tenantContext.setTenant(tenantId, slug);
             filterChain.doFilter(request, response);
         } finally {
             tenantContext.clear();

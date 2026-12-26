@@ -4,8 +4,6 @@ import com.vitor.pizzaria.enums.ImageFitType;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotNull;
 import org.hibernate.annotations.ColumnDefault;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
@@ -65,9 +63,8 @@ public class Size {
     private String imageUrl;
 
     @Enumerated(EnumType.STRING)
-    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     @ColumnDefault("'COVER'")
-    @Column(name = "image_fit", columnDefinition = "image_fit_type")
+    @Column(name = "image_fit", length = 30)
     private ImageFitType imageFit;
 
     public UUID getId() {

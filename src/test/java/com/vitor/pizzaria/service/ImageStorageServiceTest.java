@@ -49,4 +49,32 @@ class ImageStorageServiceTest {
             server.stop(0);
         }
     }
+
+    @Test
+    void refusesTenantTraversalAndInvalidObjectNames() throws Exception {
+        ImageStorageService storage = new ImageStorageService("https://example.test/storage/v1/object/public/menu", "secret");
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> storage.store("../other", new byte[]{1}));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> storage.delete("restaurant", "../secret.webp"));
+    }
+
+    @Test
+    void deletesOnlyServerNamedObjectsUnderValidatedTenantPath() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/storage/v1/object/menu/restaurant/", exchange -> {
+            assertEquals("DELETE", exchange.getRequestMethod());
+            assertTrue(exchange.getRequestURI().getPath().matches("/storage/v1/object/menu/restaurant/[0-9a-f-]{36}\\.webp"));
+            exchange.sendResponseHeaders(200, -1);
+            exchange.close();
+        });
+        server.start();
+        try {
+            ImageStorageService storage = new ImageStorageService(
+                    "http://127.0.0.1:" + server.getAddress().getPort() + "/storage/v1/object/public/menu", "secret");
+            storage.delete("restaurant", "123e4567-e89b-12d3-a456-426614174000.webp");
+        } finally {
+            server.stop(0);
+        }
+    }
 }

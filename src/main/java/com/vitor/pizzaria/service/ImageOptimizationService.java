@@ -8,6 +8,7 @@ import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.ImageInputStream;
+import javax.imageio.ImageReadParam;
 import javax.imageio.ImageWriteParam;
 import javax.imageio.ImageWriter;
 import javax.imageio.stream.ImageOutputStream;
@@ -23,8 +24,9 @@ import java.util.Iterator;
 public class ImageOptimizationService {
 
     private static final int MAX_DIMENSION = 500;
-    private static final int MAX_SOURCE_DIMENSION = 10_000;
-    private static final float WEBP_QUALITY = 0.75f;
+    private static final int MAX_SOURCE_DIMENSION = 8_000;
+    private static final long MAX_SOURCE_PIXELS = 16_000_000L;
+    static final float WEBP_QUALITY = 0.75f;
 
     public byte[] optimize(byte[] source) {
         if (source == null || source.length == 0 || source.length > 10 * 1024 * 1024) {
@@ -33,6 +35,7 @@ public class ImageOptimizationService {
 
         try (ByteArrayInputStream input = new ByteArrayInputStream(source);
              ImageInputStream imageInput = ImageIO.createImageInputStream(input)) {
+            if (imageInput == null) throw invalidImage();
             Iterator<ImageReader> readers = ImageIO.getImageReaders(imageInput);
             if (!readers.hasNext()) throw invalidImage();
             ImageReader reader = readers.next();
@@ -45,17 +48,21 @@ public class ImageOptimizationService {
                 int width = reader.getWidth(0);
                 int height = reader.getHeight(0);
                 if (width < 1 || height < 1 || width > MAX_SOURCE_DIMENSION || height > MAX_SOURCE_DIMENSION
-                        || (long) width * height > 40_000_000L) throw invalidImage();
-                BufferedImage original = reader.read(0);
+                        || (long) width * height > MAX_SOURCE_PIXELS) throw invalidImage();
+                ImageReadParam readParam = reader.getDefaultReadParam();
+                int sample = Math.max(1, (int) Math.floor(Math.max((double) width / MAX_DIMENSION, (double) height / MAX_DIMENSION)));
+                if (sample > 1) readParam.setSourceSubsampling(sample, sample, 0, 0);
+                BufferedImage original = reader.read(0, readParam);
                 if (original == null) throw invalidImage();
-                int outputWidth = width;
-                int outputHeight = height;
-                if (width > MAX_DIMENSION || height > MAX_DIMENSION) {
-                    double scale = Math.min((double) MAX_DIMENSION / width, (double) MAX_DIMENSION / height);
-                    outputWidth = Math.max(1, (int) Math.round(width * scale));
-                    outputHeight = Math.max(1, (int) Math.round(height * scale));
+                int outputWidth = original.getWidth();
+                int outputHeight = original.getHeight();
+                if (outputWidth > MAX_DIMENSION || outputHeight > MAX_DIMENSION) {
+                    double scale = Math.min((double) MAX_DIMENSION / outputWidth, (double) MAX_DIMENSION / outputHeight);
+                    outputWidth = Math.max(1, (int) Math.round(outputWidth * scale));
+                    outputHeight = Math.max(1, (int) Math.round(outputHeight * scale));
                 }
-                BufferedImage output = new BufferedImage(outputWidth, outputHeight, BufferedImage.TYPE_INT_ARGB);
+                int outputType = original.getColorModel().hasAlpha() ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB;
+                BufferedImage output = new BufferedImage(outputWidth, outputHeight, outputType);
                 Graphics2D graphics = output.createGraphics();
                 graphics.setComposite(java.awt.AlphaComposite.Src);
                 graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
@@ -63,7 +70,12 @@ public class ImageOptimizationService {
                 graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                 graphics.drawImage(original, 0, 0, outputWidth, outputHeight, null);
                 graphics.dispose();
-                return writeWebp(output);
+                try {
+                    return writeWebp(output);
+                } finally {
+                    original.flush();
+                    output.flush();
+                }
             } finally {
                 reader.dispose();
             }
@@ -102,6 +114,6 @@ public class ImageOptimizationService {
     }
 
     private ResponseStatusException invalidImage() {
-        return new ResponseStatusException(HttpStatus.BAD_REQUEST, "Envie uma imagem válida de até 10 MB e 10000x10000 pixels.");
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST, "Envie uma imagem válida de até 10 MB e no máximo 8000x8000 pixels.");
     }
 }

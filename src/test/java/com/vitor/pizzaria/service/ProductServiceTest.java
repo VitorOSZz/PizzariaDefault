@@ -12,6 +12,9 @@ import com.vitor.pizzaria.repository.CategoryRepository;
 import com.vitor.pizzaria.repository.ProductPriceRepository;
 import com.vitor.pizzaria.repository.ProductRepository;
 import com.vitor.pizzaria.repository.SizeRepository;
+import com.vitor.pizzaria.repository.UpdateRepository;
+import com.vitor.pizzaria.repository.UserAccountRepository;
+import com.vitor.pizzaria.repository.EntityTypeRepository;
 import com.vitor.pizzaria.service.tenants.TenantContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -36,6 +39,9 @@ class ProductServiceTest {
     @Mock CategoryRepository categories;
     @Mock TenantContext tenantContext;
     @Mock SizeRepository sizes;
+    @Mock UpdateRepository updates;
+    @Mock UserAccountRepository users;
+    @Mock EntityTypeRepository entityTypes;
 
     private ProductService service;
     private UUID tenantId;
@@ -44,7 +50,7 @@ class ProductServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new ProductService(products, prices, categories, tenantContext, sizes);
+        service = new ProductService(products, prices, categories, tenantContext, sizes, updates, users, entityTypes);
         tenantId = UUID.randomUUID();
         categoryId = UUID.randomUUID();
         sizeId = UUID.randomUUID();
@@ -117,7 +123,7 @@ class ProductServiceTest {
     void should_ReturnNotFound_When_ProductBelongsToAnotherTenant() {
         UUID foreignTenant = UUID.randomUUID();
         Product foreignProduct = product(UUID.randomUUID(), foreignTenant, category(categoryId, foreignTenant, "Pizzas", 0), "Pizza");
-        when(products.findById(foreignProduct.getId())).thenReturn(Optional.of(foreignProduct));
+        when(products.findByIdAndRestaurantId(foreignProduct.getId(), tenantId)).thenReturn(Optional.empty());
 
         ResponseStatusException exception = assertThrows(ResponseStatusException.class, () -> service.deleteProduct(foreignProduct.getId()));
 

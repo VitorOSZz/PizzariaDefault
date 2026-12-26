@@ -4,7 +4,7 @@ import {
 } from  "../core/utils.js";
 
 function sortByOrder(items) {
-    return [...items].sort((a, b) => b.sortOrder - a.sortOrder);
+    return [...items].sort((a, b) => a.sortOrder - b.sortOrder);
 }
 
 function getLowestPrice(products) {

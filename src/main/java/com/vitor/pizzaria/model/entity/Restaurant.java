@@ -3,8 +3,6 @@ package com.vitor.pizzaria.model.entity;
 import com.vitor.pizzaria.enums.RestaurantStatus;
 import jakarta.persistence.*;
 import org.hibernate.annotations.ColumnDefault;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
@@ -19,9 +17,8 @@ public class Restaurant {
     private UUID id;
 
     @Enumerated(EnumType.STRING)
-    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
-    @ColumnDefault("'active'")
-    @Column(name = "status", columnDefinition = "restaurant_status", nullable = false)
+    @ColumnDefault("'ACTIVE'")
+    @Column(name = "status", nullable = false, length = 30)
     private RestaurantStatus status;
 
     @Column(name = "website_url", length = Integer.MAX_VALUE)

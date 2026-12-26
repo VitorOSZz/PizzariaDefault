@@ -27,10 +27,10 @@ class PagesController {
     @GetMapping({"/{slug}", "/{slug}/"})
     public String getHomePage(@PathVariable String slug, Model model) {
 
-        model.addAttribute("icon_telephone", imageController.getImage("icon-telephone.png"));
-        model.addAttribute("icon_clock", imageController.getImage("icon-clock.png"));
-        model.addAttribute("icon_cart", imageController.getImage("cart.webp"));
-        model.addAttribute("icon_left_arrow", imageController.getImage("icon-left-arrow.webp"));
+        model.addAttribute("icon_telephone", imageController.getImage(slug, "icon-telephone.png"));
+        model.addAttribute("icon_clock", imageController.getImage(slug, "icon-clock.png"));
+        model.addAttribute("icon_cart", imageController.getImage(slug, "cart.webp"));
+        model.addAttribute("icon_left_arrow", imageController.getImage(slug, "icon-left-arrow.webp"));
 
         return slug + "/index";
     }
@@ -42,7 +42,7 @@ class PagesController {
 
     @GetMapping({"/{slug}/checkout", "/{slug}/checkout/"})
     public String getCheckoutPage(@PathVariable String slug, Model model) {
-        model.addAttribute("icon_left_arrow", imageController.getImage("icon-left-arrow.webp"));
+        model.addAttribute("icon_left_arrow", imageController.getImage(slug, "icon-left-arrow.webp"));
         return slug + "/checkout";
     }
 

@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.Optional;
 
 public interface ProductRepository extends JpaRepository<Product, UUID> {
     List<Product> getProductsByRestaurant(Restaurant restaurant);
@@ -16,4 +17,5 @@ public interface ProductRepository extends JpaRepository<Product, UUID> {
     List<Product> getProductsByRestaurantIdAndActiveTrue(UUID tenant);
 
     List<Product> getProductsByRestaurantId(UUID tenant);
+    Optional<Product> findByIdAndRestaurantId(UUID id, UUID restaurantId);
 }

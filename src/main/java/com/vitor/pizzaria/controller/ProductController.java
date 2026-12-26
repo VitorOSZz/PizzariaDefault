@@ -13,7 +13,10 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.multipart.MultipartFile;
+import java.io.InputStream;
+import java.io.IOException;
 import org.springframework.http.HttpStatus;
 import java.util.Map;
 import java.util.UUID;
@@ -42,11 +45,13 @@ class ProductController {
     }
 
     @PostMapping(value = "/admin/images", consumes = "multipart/form-data")
-    public ResponseEntity<?> uploadImage(@RequestParam("file") MultipartFile file) throws java.io.IOException {
+    public ResponseEntity<?> uploadImage(@PathVariable String slug, @RequestParam("file") MultipartFile file) throws IOException {
         if (file.isEmpty() || file.getSize() > 10L * 1024 * 1024) {
             throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST, "Envie uma imagem válida de até 10 MB.");
         }
-        return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("imageUrl", imageService.upload(file.getBytes())));
+        try (InputStream input = file.getInputStream()) {
+            return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("imageUrl", imageService.upload(slug, input)));
+        }
     }
 
     @PostMapping("/admin/products")

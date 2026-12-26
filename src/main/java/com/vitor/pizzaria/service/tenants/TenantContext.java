@@ -7,31 +7,28 @@ import java.util.UUID;
 @Component
 public class TenantContext {
 
-    private UUID tenantId;
-    private String tenantSlug;
+    private final ThreadLocal<Tenant> currentTenant = new ThreadLocal<>();
 
-    public TenantContext() {
-        this.tenantId = null;
-        this.tenantSlug = null;
-    }
-
-    public void setTenantId(UUID tenantId) {
-        this.tenantId = tenantId;
+    public void setTenant(UUID tenantId, String tenantSlug) {
+        if (tenantId == null || tenantSlug == null || tenantSlug.isBlank()) {
+            throw new IllegalArgumentException("A valid tenant is required.");
+        }
+        currentTenant.set(new Tenant(tenantId, tenantSlug));
     }
 
     public UUID getTenantId() {
-        return tenantId;
-    }
-
-    public void setTenantSlug(String tenantSlug) {
-        this.tenantSlug = tenantSlug;
+        Tenant tenant = currentTenant.get();
+        return tenant == null ? null : tenant.id();
     }
 
     public String getTenantSlug() {
-        return tenantSlug;
+        Tenant tenant = currentTenant.get();
+        return tenant == null ? null : tenant.slug();
     }
 
     public void clear() {
-        this.tenantId = null;
+        currentTenant.remove();
     }
+
+    private record Tenant(UUID id, String slug) {}
 }

@@ -11,51 +11,35 @@ import com.vitor.pizzaria.repository.ProductPriceRepository;
 import com.vitor.pizzaria.repository.ProductRepository;
 import com.vitor.pizzaria.repository.RestaurantRepository;
 import com.vitor.pizzaria.repository.SizeRepository;
+import com.vitor.pizzaria.repository.UserAccountRepository;
 import com.vitor.pizzaria.service.tenants.TenantRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
+import org.springframework.mock.web.MockMultipartFile;
 
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
-@AutoConfigureMockMvc
-@Testcontainers(disabledWithoutDocker = true)
+@LocalPostgresTest
 class PostgresCatalogIntegrationTest {
-
-    @Container
-    static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withDatabaseName("pizzaria_test")
-            .withUsername("test")
-            .withPassword("test");
-
-    @DynamicPropertySource
-    static void configurePostgres(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", postgres::getJdbcUrl);
-        registry.add("spring.datasource.username", postgres::getUsername);
-        registry.add("spring.datasource.password", postgres::getPassword);
-        registry.add("spring.datasource.driver-class-name", () -> "org.postgresql.Driver");
-        registry.add("spring.jpa.hibernate.ddl-auto", () -> "create-drop");
-        registry.add("spring.sql.init.mode", () -> "never");
-    }
 
     @Autowired MockMvc mockMvc;
     @Autowired RestaurantRepository restaurantRepository;
@@ -64,6 +48,8 @@ class PostgresCatalogIntegrationTest {
     @Autowired ProductRepository productRepository;
     @Autowired ProductPriceRepository priceRepository;
     @Autowired TenantRegistry tenantRegistry;
+    @Autowired UserAccountRepository userAccountRepository;
+    @Autowired PasswordEncoder passwordEncoder;
     @Autowired JdbcTemplate jdbc;
 
     private Restaurant first;
@@ -83,13 +69,16 @@ class PostgresCatalogIntegrationTest {
         secondProducts.clear();
         first = restaurant("integ-one");
         second = restaurant("integ-two");
+        saveAdmin("one-admin@pizzaria.test", first);
+        saveAdmin("two-admin@pizzaria.test", second);
         List<Category> firstCategories = categories(first, 3);
         List<Category> secondCategories = categories(second, 3);
         List<Size> allSizes = new ArrayList<>();
-        allSizes.addAll(sizes(first, firstCategories.getFirst(), 4));
-        allSizes.addAll(sizes(second, secondCategories.getFirst(), 4));
-        makeProducts(first, firstCategories, allSizes.subList(0, 4), 10, firstProducts);
-        makeProducts(second, secondCategories, allSizes.subList(4, 8), 15, secondProducts);
+        for (Category category : firstCategories) allSizes.addAll(sizes(first, category, 4));
+        int firstSizesCount = allSizes.size();
+        for (Category category : secondCategories) allSizes.addAll(sizes(second, category, 4));
+        makeProducts(first, firstCategories, allSizes.subList(0, firstSizesCount), 10, firstProducts);
+        makeProducts(second, secondCategories, allSizes.subList(firstSizesCount, allSizes.size()), 15, secondProducts);
         tenantRegistry.loadTenants();
     }
 
@@ -132,8 +121,37 @@ class PostgresCatalogIntegrationTest {
 
         assertTrue(productRepository.findById(foreign.getId()).isPresent());
         assertEquals(second.getId(), productRepository.findById(foreign.getId()).orElseThrow().getRestaurant().getId());
-        assertEquals(25, productRepository.count());
+        assertEquals(24, productRepository.count());
         assertEquals(25, priceRepository.count());
+    }
+
+    @Test
+    void should_KeepTenantCatalogsIsolated_When_RequestsRunConcurrently() throws Exception {
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            Callable<String> firstRequest = () -> mockMvc.perform(get("/integ-one/api/catalog"))
+                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+            Callable<String> secondRequest = () -> mockMvc.perform(get("/integ-two/api/catalog"))
+                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+            var firstResult = executor.submit(firstRequest);
+            var secondResult = executor.submit(secondRequest);
+            String firstCatalog = firstResult.get();
+            String secondCatalog = secondResult.get();
+            assertTrue(firstCatalog.contains("one-product-"));
+            assertTrue(!firstCatalog.contains("two-product-"));
+            assertTrue(secondCatalog.contains("two-product-"));
+            assertTrue(!secondCatalog.contains("one-product-"));
+        }
+    }
+
+    @Test
+    void should_RejectForeignTenantImageUploadAndDelete_When_AdminChangesSlug() throws Exception {
+        var sessionCookie = login("one-admin@pizzaria.test");
+        MockMultipartFile file = new MockMultipartFile("file", "photo.png", "image/png", new byte[]{1, 2, 3});
+        mockMvc.perform(multipart("/integ-two/api/admin/images").file(file).with(csrf()).cookie(sessionCookie))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(delete("/integ-two/api/admin/images/123e4567-e89b-12d3-a456-426614174000.webp")
+                        .with(csrf()).cookie(sessionCookie))
+                .andExpect(status().isForbidden());
     }
 
     private Restaurant restaurant(String slug) {
@@ -141,6 +159,21 @@ class PostgresCatalogIntegrationTest {
         value.setId(UUID.randomUUID()); value.setStatus("ACTIVE"); value.setName(slug); value.setSlug(slug);
         value.setCreatedAt(OffsetDateTime.now()); value.setUpdatedAt(OffsetDateTime.now());
         return restaurantRepository.saveAndFlush(value);
+    }
+
+    private void saveAdmin(String email, Restaurant restaurant) {
+        var now = OffsetDateTime.now();
+        var user = new com.vitor.pizzaria.model.entity.UserAccount();
+        user.setId(UUID.randomUUID()); user.setRestaurant(restaurant); user.setName(email); user.setEmail(email);
+        user.setPasswordHash(passwordEncoder.encode("integration-password")); user.setRole("ADMIN"); user.setActive(true);
+        user.setCreatedAt(now); user.setUpdatedAt(now);
+        userAccountRepository.saveAndFlush(user);
+    }
+
+    private jakarta.servlet.http.Cookie login(String email) throws Exception {
+        var result = mockMvc.perform(post("/login").with(csrf()).param("username", email).param("password", "integration-password"))
+                .andExpect(status().is3xxRedirection()).andReturn();
+        return result.getResponse().getCookie("JSESSIONID");
     }
 
     private List<Category> categories(Restaurant restaurant, int count) {
@@ -172,7 +205,7 @@ class PostgresCatalogIntegrationTest {
             product.setImageFit(ImageFitType.COVER); product.setCreatedAt(OffsetDateTime.now()); product.setUpdatedAt(OffsetDateTime.now());
             product = productRepository.saveAndFlush(product);
             ProductPrice price = new ProductPrice(); price.setId(UUID.randomUUID()); price.setProductId(product.getId()); price.setRestaurant(restaurant.getId());
-            price.setSizeId(sizes.get(index % sizes.size()).getId()); price.setPriceCents(1000 + index); price.setActive(true);
+            price.setSizeId(sizes.stream().filter(size -> size.getCategoryId().equals(category.getId())).toList().get(index % 4).getId()); price.setPriceCents(1000 + index); price.setActive(true);
             price.setCreatedAt(OffsetDateTime.now()); price.setUpdatedAt(OffsetDateTime.now()); priceRepository.saveAndFlush(price);
             target.add(product);
         }

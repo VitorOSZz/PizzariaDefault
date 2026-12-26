@@ -1,7 +1,11 @@
 package com.vitor.pizzaria.controller;
 
 import com.vitor.pizzaria.service.tenants.TenantContext;
+import com.vitor.pizzaria.service.tenants.TenantRegistry;
+import com.vitor.pizzaria.model.entity.Restaurant;
+import com.vitor.pizzaria.repository.RestaurantRepository;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -19,6 +23,12 @@ class PagesControllerTest {
     @Autowired
     TenantContext tenantContext;
 
+    @Autowired
+    TenantRegistry tenantRegistry;
+
+    @Autowired
+    RestaurantRepository restaurantRepository;
+
     private String slug;
     private Model model;
 
@@ -26,7 +36,24 @@ class PagesControllerTest {
     void setUp() {
         slug = "pizzaria-default";
         model = new ExtendedModelMap();
-        tenantContext.setTenantSlug(slug);
+        Restaurant restaurant = restaurantRepository.getRestaurantBySlug(slug);
+        if (restaurant == null) {
+            restaurant = new Restaurant();
+            restaurant.setId(java.util.UUID.randomUUID());
+            restaurant.setStatus("ACTIVE");
+            restaurant.setName("Pizzaria Default");
+            restaurant.setSlug(slug);
+            restaurant.setCreatedAt(java.time.OffsetDateTime.now());
+            restaurant.setUpdatedAt(java.time.OffsetDateTime.now());
+            restaurant = restaurantRepository.saveAndFlush(restaurant);
+        }
+        tenantRegistry.loadTenants();
+        tenantContext.setTenant(restaurant.getId(), slug);
+    }
+
+    @AfterEach
+    void clearTenantContext() {
+        tenantContext.clear();
     }
 
     @Test

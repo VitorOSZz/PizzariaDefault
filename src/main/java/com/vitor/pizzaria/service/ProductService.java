@@ -3,6 +3,7 @@ package com.vitor.pizzaria.service;
 import com.vitor.pizzaria.model.dto.*;
 import com.vitor.pizzaria.model.entity.*;
 import com.vitor.pizzaria.enums.ImageFitType;
+import com.vitor.pizzaria.enums.UpdateAction;
 import com.vitor.pizzaria.repository.*;
 import com.vitor.pizzaria.service.tenants.TenantContext;
 import org.springframework.stereotype.Service;
@@ -13,6 +14,7 @@ import java.time.OffsetDateTime;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.security.core.context.SecurityContextHolder;
 @Service
 public class ProductService {
 
@@ -21,14 +23,20 @@ public class ProductService {
     private final CategoryRepository categoryRepository;
     private final TenantContext tenantContext;
     private final SizeRepository sizeRepository;
+    private final UpdateRepository updateRepository;
+    private final UserAccountRepository userAccountRepository;
+    private final EntityTypeRepository entityTypeRepository;
 
 
-    public ProductService(ProductRepository productRepository, ProductPriceRepository productPriceRepository, CategoryRepository categoryRepository, TenantContext tenantContext, SizeRepository sizeRepository) {
+    public ProductService(ProductRepository productRepository, ProductPriceRepository productPriceRepository, CategoryRepository categoryRepository, TenantContext tenantContext, SizeRepository sizeRepository, UpdateRepository updateRepository, UserAccountRepository userAccountRepository, EntityTypeRepository entityTypeRepository) {
         this.productRepository = productRepository;
         this.productPriceRepository = productPriceRepository;
         this.categoryRepository = categoryRepository;
         this.tenantContext = tenantContext;
         this.sizeRepository = sizeRepository;
+        this.updateRepository = updateRepository;
+        this.userAccountRepository = userAccountRepository;
+        this.entityTypeRepository = entityTypeRepository;
     }
 
     public List<CategoryResponse> getCatalog() {
@@ -45,6 +53,8 @@ public class ProductService {
                 ? productRepository.getProductsByRestaurantId(tenant)
                 : productRepository.getProductsByRestaurantIdAndActiveTrue(tenant))
                 .stream()
+                .filter(product -> product.getDeletedAt() == null)
+                .filter(product -> includeInactive || Boolean.TRUE.equals(product.getCategory().getActive()))
                 .collect(Collectors.toMap(
                         Product::getId,
                         product -> product
@@ -108,13 +118,14 @@ public class ProductService {
                         .filter(productPrice -> (
                                 tenant.equals(productPrice.getRestaurantId())
                                 ))
+                        .filter(productPrice -> Boolean.TRUE.equals(productPrice.getActive()))
                         .toList();
 
                 List<ProductResponse> productsResponsesInThatSize = new ArrayList<>();
                 for (ProductPrice productPrice : productsInThatSize) {
                     Product product = products.get(productPrice.getProductId());
                     if (product == null) continue;
-                    if (!Boolean.TRUE.equals(productPrice.getActive()) && Boolean.TRUE.equals(product.getActive())) continue;
+                    if (!includeInactive && !Boolean.TRUE.equals(productPrice.getActive()) && Boolean.TRUE.equals(product.getActive())) continue;
 
                     productsResponsesInThatSize.add(
                             new ProductResponse(
@@ -181,9 +192,10 @@ public class ProductService {
         if (request.name() == null || request.name().isBlank()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Nome obrigatório.");
         if (request.prices() == null || request.prices().isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Informe ao menos um preço.");
 
-        Product product = productId == null ? new Product() : productRepository.findById(productId)
-                .filter(existing -> tenant.equals(existing.getRestaurant().getId()))
+        boolean creating = productId == null;
+        Product product = creating ? new Product() : productRepository.findByIdAndRestaurantId(productId, tenant)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        Map<String, Object> before = creating ? null : snapshot(product);
         if (productId == null) {
             product.setId(UUID.randomUUID());
             product.setRestaurant(new Restaurant());
@@ -208,6 +220,7 @@ public class ProductService {
         if (prices.isEmpty() || !allowedSizes.containsAll(prices.keySet())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tamanho inválido.");
         product.setImageFit(request.imageFit() == null ? ImageFitType.COVER : request.imageFit());
         product.setActive(Boolean.TRUE.equals(request.active()));
+        product.setUpdatedAt(OffsetDateTime.now());
         product = productRepository.save(product);
         List<ProductPrice> existingPrices = productPriceRepository.getProductPricesByRestaurantIdAndProductId(tenant, product.getId());
         for (ProductPrice existing : existingPrices) {
@@ -234,20 +247,69 @@ public class ProductService {
             }
         }
         productPriceRepository.saveAll(existingPrices);
+        Update update = newUpdate(product, creating ? UpdateAction.INSERT : UpdateAction.UPDATE,
+                before, snapshot(product));
+        update = updateRepository.saveAndFlush(update);
+        product.setLastUpdate(update);
+        productRepository.save(product);
         return product;
     }
 
     @Transactional
     public void deleteProduct(UUID productId) {
         UUID tenant = tenantContext.getTenantId();
-        Product product = productRepository.findById(productId)
-                .filter(existing -> tenant != null && tenant.equals(existing.getRestaurant().getId()))
+        Product product = productRepository.findByIdAndRestaurantId(productId, tenant)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        Map<String, Object> before = snapshot(product);
+        Update update = updateRepository.saveAndFlush(newUpdate(product, UpdateAction.DELETE, before, null));
+        product.setLastUpdate(update);
         product.setActive(false);
+        product.setDeletedAt(OffsetDateTime.now());
+        product.setUpdatedAt(OffsetDateTime.now());
         productRepository.save(product);
         List<ProductPrice> prices = productPriceRepository.getProductPricesByRestaurantIdAndProductId(tenant, productId);
         prices.forEach(price -> price.setActive(false));
         productPriceRepository.saveAll(prices);
+    }
+
+    private Update newUpdate(Product product, UpdateAction action, Map<String, Object> before, Map<String, Object> after) {
+        String email = SecurityContextHolder.getContext().getAuthentication() == null ? null
+                : SecurityContextHolder.getContext().getAuthentication().getName();
+        if (email == null || email.equals("anonymousUser")) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+        }
+        UserAccount user = userAccountRepository.findByEmail(email)
+                .filter(account -> account.getRestaurant() != null && product.getRestaurant().getId().equals(account.getRestaurant().getId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN));
+        Update update = new Update();
+        update.setAction(action);
+        update.setEntityId(product.getId());
+        update.setRestaurant(product.getRestaurant());
+        update.setEntityType(entityTypeRepository.findByCode("product")
+                .orElseThrow(() -> new IllegalStateException("Entity type 'product' is not configured.")));
+        update.setUser(user);
+        update.setCreatedAt(OffsetDateTime.now());
+        update.setRowBefore(before);
+        update.setRowAfter(after);
+        return update;
+    }
+
+    private Map<String, Object> snapshot(Product product) {
+        Map<String, Object> values = new LinkedHashMap<>();
+        values.put("entity_type", "PRODUCT");
+        values.put("product_id", product.getId().toString());
+        values.put("restaurant_id", product.getRestaurant().getId().toString());
+        values.put("category_id", product.getCategory() == null ? null : product.getCategory().getId().toString());
+        values.put("active", product.getActive());
+        values.put("sort_order", product.getSortOrder());
+        values.put("name", product.getName());
+        values.put("description", product.getDescription());
+        values.put("image_url", product.getImageUrl());
+        values.put("image_fit", product.getImageFit() == null ? null : product.getImageFit().name());
+        values.put("created_at", product.getCreatedAt() == null ? null : product.getCreatedAt().toString());
+        values.put("updated_at", product.getUpdatedAt() == null ? null : product.getUpdatedAt().toString());
+        values.put("deleted_at", product.getDeletedAt() == null ? null : product.getDeletedAt().toString());
+        return values;
     }
 
     public record ProductRequest(UUID categoryId, String name, String description, String imageUrl, ImageFitType imageFit, Boolean active, List<PriceRequest> prices) {}

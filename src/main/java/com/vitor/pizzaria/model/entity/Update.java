@@ -20,20 +20,27 @@ public class Update {
     private UUID id;
 
     @Enumerated(EnumType.STRING)
-    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
-    @Column(name = "action", columnDefinition = "update_action", nullable = false)
+    @Column(name = "action", nullable = false, length = 30)
     private UpdateAction action;
 
     @Column(name = "entity_id", nullable = false)
     private UUID entityId;
 
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "restaurant_id", nullable = false)
+    private Restaurant restaurant;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "entity_type_id", nullable = false)
+    private EntityType entityType;
+
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "row_before")
-    private Map<String, UpdateAction> rowBefore;
+    private Map<String, Object> rowBefore;
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "row_after")
-    private Map<String, UpdateAction> rowAfter;
+    private Map<String, Object> rowAfter;
 
     @ColumnDefault("now()")
     @Column(name = "created_at", nullable = false)
@@ -55,8 +62,8 @@ public class Update {
         return action;
     }
 
-    public void setAction(String action) {
-        this.action = UpdateAction.valueOf(action);
+    public void setAction(UpdateAction action) {
+        this.action = action;
     }
 
     public UUID getEntityId() {
@@ -67,19 +74,35 @@ public class Update {
         this.entityId = entityId;
     }
 
-    public Map<String, UpdateAction> getRowBefore() {
+    public Restaurant getRestaurant() {
+        return restaurant;
+    }
+
+    public void setRestaurant(Restaurant restaurant) {
+        this.restaurant = restaurant;
+    }
+
+    public EntityType getEntityType() {
+        return entityType;
+    }
+
+    public void setEntityType(EntityType entityType) {
+        this.entityType = entityType;
+    }
+
+    public Map<String, Object> getRowBefore() {
         return rowBefore;
     }
 
-    public void setRowBefore(Map<String, UpdateAction> rowBefore) {
+    public void setRowBefore(Map<String, Object> rowBefore) {
         this.rowBefore = rowBefore;
     }
 
-    public Map<String, UpdateAction> getRowAfter() {
+    public Map<String, Object> getRowAfter() {
         return rowAfter;
     }
 
-    public void setRowAfter(Map<String, UpdateAction> rowAfter) {
+    public void setRowAfter(Map<String, Object> rowAfter) {
         this.rowAfter = rowAfter;
     }
 

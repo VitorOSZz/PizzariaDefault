@@ -28,7 +28,7 @@ public class UserAccount {
 
     @Enumerated(EnumType.STRING)
     @ColumnDefault("'USER'")
-    @Column(name = "role", columnDefinition = "user_role not null")
+    @Column(name = "role", nullable = false, length = 30)
     private UserRole role;
 
     @Size(max = 120)
